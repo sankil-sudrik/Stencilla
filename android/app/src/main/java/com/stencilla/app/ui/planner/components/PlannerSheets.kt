@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.designsystem.components.RemoteImage
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -33,8 +35,9 @@ fun AddPlanSheet(
     isTrip: Boolean,
     onSave: (title: String, date: LocalDate, time: String?) -> Unit,
     onDismiss: () -> Unit,
+    initialTitle: String = "",
 ) {
-    var title by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(initialTitle) }
     var date by remember { mutableStateOf(initialDate) }
     var time by remember { mutableStateOf<String?>(null) }
     var pickingDate by remember { mutableStateOf(false) }
@@ -129,6 +132,7 @@ fun PlannerDatePicker(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss
 @Composable
 fun UpcomingPlansSheet(
     events: List<PlannerEventEntity>,
+    pictureOf: (PlannerEventEntity) -> File?,
     onOpen: (PlannerEventEntity) -> Unit,
     onDelete: (PlannerEventEntity) -> Unit,
     onDismiss: () -> Unit,
@@ -145,19 +149,25 @@ fun UpcomingPlansSheet(
             )
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            items(events, key = { it.id }) { event -> PlanRow(event, { onOpen(event) }, { onDelete(event) }) }
+            items(events, key = { it.id }) { event -> PlanRow(event, pictureOf(event), { onOpen(event) }, { onDelete(event) }) }
         }
     }
 }
 
 @Composable
-private fun PlanRow(event: PlannerEventEntity, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun PlanRow(event: PlannerEventEntity, picture: File?, onOpen: () -> Unit, onDelete: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
     val day = runCatching { LocalDate.parse(event.eventDate).format(DAY_FORMAT) }.getOrDefault(event.eventDate)
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        picture?.let {
+            RemoteImage(
+                model = it, shape = SShapes.Card, placeholder = SColors.PlannerSoft,
+                modifier = Modifier.padding(end = 12.dp).width(42.dp).height(56.dp),
+            )
+        }
         Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
             Text(
                 event.title, style = MaterialTheme.typography.bodyLarge, color = SColors.G1,

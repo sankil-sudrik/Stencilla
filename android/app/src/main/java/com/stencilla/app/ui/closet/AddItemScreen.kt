@@ -113,7 +113,12 @@ fun AddItemScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                ChipSelector("Category", StyleOptions.itemCategories, state.tags.category, { v -> viewModel.editTags { copy(category = v.takeIf { it != category }) } })
+                ChipSelector("Category", StyleOptions.itemCategories, state.tags.category, { v ->
+                    viewModel.editTags {
+                        val new = v.takeIf { it != category }
+                        copy(category = new, fit = fit?.takeIf { f -> StyleOptions.itemFits(new).any { it.value == f } })
+                    }
+                })
                 OutlinedTextField(
                     value = state.tags.subcategory.orEmpty(),
                     onValueChange = { v -> viewModel.editTags { copy(subcategory = v) } },
@@ -125,7 +130,10 @@ fun AddItemScreen(
                 ChipSelector("Second colour", StyleOptions.colors, state.tags.colorSecondary, { v -> viewModel.editTags { copy(colorSecondary = v.takeIf { it != colorSecondary }) } })
                 ChipSelector("Pattern", StyleOptions.patterns, state.tags.pattern, { v -> viewModel.editTags { copy(pattern = v.takeIf { it != pattern }) } })
                 ChipSelector("Material", StyleOptions.materials, state.tags.material, { v -> viewModel.editTags { copy(material = v.takeIf { it != material }) } })
-                ChipSelector("Fit", StyleOptions.itemFits, state.tags.fit, { v -> viewModel.editTags { copy(fit = v.takeIf { it != fit }) } })
+                val fits = StyleOptions.itemFits(state.tags.category)
+                if (fits.isNotEmpty()) {
+                    ChipSelector("Fit", fits, state.tags.fit, { v -> viewModel.editTags { copy(fit = v.takeIf { it != fit }) } })
+                }
                 ChipSelector("Formality", StyleOptions.itemFormalities, state.tags.formality, { v -> viewModel.editTags { copy(formality = v.takeIf { it != formality }) } })
                 ChipSelector("Season", StyleOptions.itemSeasons, state.tags.season, { v -> viewModel.editTags { copy(season = v.takeIf { it != season }) } })
                 OutlinedTextField(

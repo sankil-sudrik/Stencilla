@@ -3,6 +3,8 @@ package com.stencilla.app.ui.planner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.PlannerEventEntity
+import com.stencilla.app.data.repository.OutfitLook
+import com.stencilla.app.data.repository.OutfitRepository
 import com.stencilla.app.data.repository.PlannerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -18,6 +20,8 @@ data class PlannerUiState(
     val upcomingEvents: List<PlannerEventEntity> = emptyList(),
     /** Clothing photos by item id. */
     val photos: Map<String, File> = emptyMap(),
+    /** Outfits that have a full-look picture, newest first. */
+    val looks: List<OutfitLook> = emptyList(),
     val isLoading: Boolean = false,
     val outfitPlanningEventId: Int? = null,
     val snackMessage: String? = null,
@@ -26,6 +30,7 @@ data class PlannerUiState(
 @HiltViewModel
 class PlannerViewModel @Inject constructor(
     private val repo: PlannerRepository,
+    outfitRepo: OutfitRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlannerUiState())
@@ -40,6 +45,9 @@ class PlannerViewModel @Inject constructor(
             }
         }
         viewModelScope.launch { repo.observePhotos().collect { photos -> _uiState.update { it.copy(photos = photos) } } }
+        viewModelScope.launch {
+            outfitRepo.observeLooks().collect { all -> _uiState.update { it.copy(looks = all.filter { look -> look.picture != null }) } }
+        }
         viewModelScope.launch { repo.sync() }
     }
 

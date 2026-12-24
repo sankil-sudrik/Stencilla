@@ -49,7 +49,8 @@ def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> d
         "scarf, accessory; put the specific type (e.g. t-shirt, jeans, saree, sneakers, ring) in subcategory. "
         "formality must be one of: casual, smart_casual, business_casual, formal, athletic, loungewear. "
         "season must be one of: spring, summer, autumn, winter, all_season. "
-        "fit must be one of: slim, regular, oversized, loose, fitted, relaxed."
+        "fit depends on category. For bottom: skinny, slim, straight, tapered, bootcut, flared, wide_leg, baggy. "
+        "For top, dress or outerwear: slim, fitted, regular, relaxed, loose, oversized. For anything else: null."
     )
     try:
         resp = _groq().chat.completions.create(

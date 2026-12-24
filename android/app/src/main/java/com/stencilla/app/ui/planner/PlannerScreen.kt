@@ -4,14 +4,20 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.stencilla.app.data.repository.pictureFor
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -19,6 +25,7 @@ import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.components.TabHeader
 import com.stencilla.app.ui.designsystem.components.SectionHeader
 import com.stencilla.app.ui.planner.components.*
@@ -32,13 +39,19 @@ fun PlannerScreen(
     val today = remember { LocalDate.now() }
     val selected = state.selectedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
     val allEvents = (state.calendarEvents + state.upcomingEvents).distinctBy { it.id }
-    val selectedEvent = allEvents.firstOrNull { it.eventDate == selected.toString() }
+    // A day shows one plan: the first one that has an outfit, if any
+    fun eventOn(day: LocalDate) = allEvents.filter { it.eventDate == day.toString() }
+        .let { onDay -> onDay.firstOrNull { !it.plannedOutfitIds.isNullOrBlank() } ?: onDay.firstOrNull() }
+    fun pictureOn(day: LocalDate): File? = state.looks.pictureFor(eventOn(day)?.plannedOutfitIds, day)
+    val selectedEvent = eventOn(selected)
+    val picture = pictureOn(selected)
     val isPlanningOutfit = selectedEvent != null && state.outfitPlanningEventId == selectedEvent.id
 
     var addPlanOn by remember { mutableStateOf<LocalDate?>(null) }
     var planningTrip by remember { mutableStateOf(false) }
     var showUpcoming by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
+    var showPicture by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     LaunchedEffect(state.snackMessage) {
@@ -48,14 +61,14 @@ fun PlannerScreen(
         }
     }
 
-    // The photos of the clothes planned for a day, in the order they were chosen
-    fun photosOn(day: LocalDate): List<File> = allEvents.firstOrNull { it.eventDate == day.toString() }
-        ?.plannedOutfitIds.orEmpty().split(",").mapNotNull { state.photos[it.trim()] }
+    // The full-look picture of a day, then the photos of the clothes planned for it in the order they were chosen
+    fun photosOn(day: LocalDate): List<File> = listOfNotNull(pictureOn(day)) +
+        eventOn(day)?.plannedOutfitIds.orEmpty().split(",").mapNotNull { state.photos[it.trim()] }
 
     val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val dayPlans = (0..3).map { i ->
         val d = today.plusDays(i.toLong())
-        val ev = allEvents.firstOrNull { it.eventDate == d.toString() }
+        val ev = eventOn(d)
         DayPlan(
             label = when (d) {
                 today -> "Today"
@@ -77,13 +90,13 @@ fun PlannerScreen(
         monthDays = (1..selected.lengthOfMonth()).map { selected.withDayOfMonth(it) },
         selected = selected,
         photosOn = ::photosOn,
-        eventTitle = selectedEvent?.title ?: "No plans yet",
+        eventTitle = selectedEvent?.title ?: if (picture != null) "Your look" else "No plans yet",
         eventSubtitle = if (isPlanningOutfit) "Planning your outfit…" else selected.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) +
             (selectedEvent?.eventTime?.let { " · $it" } ?: ""),
-        hasEvent = selectedEvent != null && !isPlanningOutfit,
+        hasEvent = (selectedEvent != null || picture != null) && !isPlanningOutfit,
         dayPlans = dayPlans,
         onSelectDate = { viewModel.selectDate(it.toString()) },
-        onEventClick = { selectedEvent?.let { viewModel.planOutfitForEvent(it.id) } },
+        onEventClick = { if (picture != null) showPicture = true else selectedEvent?.let { viewModel.planOutfitForEvent(it.id) } },
         onPlanTrip = { planningTrip = true; addPlanOn = selected },
         onViewAllEvents = { showUpcoming = true },
         onViewCalendar = { showCalendar = true },
@@ -106,9 +119,26 @@ fun PlannerScreen(
     if (showUpcoming) {
         UpcomingPlansSheet(
             events = state.upcomingEvents,
+            pictureOf = { state.looks.pictureFor(it.plannedOutfitIds ?: return@UpcomingPlansSheet null, LocalDate.now()) },
             onOpen = { viewModel.selectDate(it.eventDate); showUpcoming = false },
             onDelete = viewModel::deleteEvent,
             onDismiss = { showUpcoming = false },
+        )
+    }
+    if (showPicture && picture != null) {
+        AlertDialog(
+            onDismissRequest = { showPicture = false },
+            title = { Text(selectedEvent?.title ?: "Your look") },
+            text = {
+                AsyncImage(
+                    model = picture, contentDescription = "Picture of the full outfit", contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(SShapes.Card),
+                )
+            },
+            confirmButton = { TextButton({ showPicture = false }) { Text("Close") } },
+            dismissButton = selectedEvent?.let { event ->
+                { TextButton({ showPicture = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose other clothes") } }
+            },
         )
     }
     if (showCalendar) {

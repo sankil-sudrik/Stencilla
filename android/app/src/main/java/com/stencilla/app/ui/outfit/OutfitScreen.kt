@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -54,7 +55,11 @@ import com.stencilla.app.ui.components.ChipOption
 import com.stencilla.app.ui.components.ChipSelector
 import com.stencilla.app.ui.components.StencillaBottomBar
 import com.stencilla.app.ui.navigation.Routes
+import com.stencilla.app.ui.planner.components.AddPlanSheet
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +74,7 @@ fun OutfitScreen(
     val wardrobe by viewModel.wardrobeItems.collectAsState()
     val scroll = rememberScrollState()
     var resultY by remember { mutableIntStateOf(0) }
+    var addingPlan by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { viewModel.refreshDeviceContext() }
@@ -263,6 +269,19 @@ fun OutfitScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     state.pictureError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+
+                state.plannedFor?.let {
+                    Text("In your planner for ${it.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH))}.", style = MaterialTheme.typography.bodyMedium)
+                } ?: OutlinedButton(onClick = { addingPlan = true }, modifier = Modifier.fillMaxWidth()) { Text("Add to planner") }
+                if (addingPlan) {
+                    AddPlanSheet(
+                        initialDate = LocalDate.now(),
+                        isTrip = false,
+                        onSave = { title, date, time -> viewModel.addToPlanner(title, date, time); addingPlan = false },
+                        onDismiss = { addingPlan = false },
+                        initialTitle = StyleOptions.occasions.firstOrNull { it.value == result.occasion }?.let { "${it.label} look" } ?: "My look",
+                    )
                 }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

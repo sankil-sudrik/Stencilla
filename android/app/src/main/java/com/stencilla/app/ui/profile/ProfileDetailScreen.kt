@@ -121,7 +121,8 @@ fun ProfileDetailScreen(
                     Chips("Body shape", StyleOptions.bodyShapes, d.bodyShape) { v -> edit { copy(bodyShape = v.unless(bodyShape)) } }
                     Chips("Top size", StyleOptions.clothingSizes, d.topSize) { v -> edit { copy(topSize = v.unless(topSize)) } }
                     Chips("Bottom size", StyleOptions.clothingSizes, d.bottomSize) { v -> edit { copy(bottomSize = v.unless(bottomSize)) } }
-                    Chips("Preferred fit", StyleOptions.preferredFits, s.preferredFits, viewModel::onPreferredFitsSelect)
+                    Chips("Preferred fit for tops", StyleOptions.preferredFits, s.preferredFits, viewModel::onPreferredFitsSelect)
+                    Chips("Preferred fit for bottoms", StyleOptions.bottomFits, d.preferredBottomFit) { v -> edit { copy(preferredBottomFit = v.unless(preferredBottomFit)) } }
                     Chips("Silhouette", StyleOptions.silhouettes, s.preferredSilhouettes, viewModel::onPreferredSilhouettesSelect)
                 }
                 Card {

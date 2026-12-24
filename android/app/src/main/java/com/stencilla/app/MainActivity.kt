@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.stencilla.app.ui.navigation.Routes
+import com.stencilla.app.ui.navigation.openTab
 import com.stencilla.app.ui.navigation.StencillaNavGraph
 import com.stencilla.app.ui.theme.StencillaTheme
 import com.stencilla.app.ui.theme.StencillaTerracotta
@@ -65,15 +66,7 @@ class MainActivity : ComponentActivity() {
                                 ).forEach { (route, icon, label) ->
                                     NavigationBarItem(
                                         selected = currentRoute == route,
-                                        onClick = {
-                                            navController.navigate(route) {
-                                                popUpTo(Routes.TODAY) {
-                                                    saveState = true
-                                                }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        },
+                                        onClick = { navController.openTab(route) },
                                         icon = { Icon(icon, contentDescription = label) },
                                         label = { Text(label, style = MaterialTheme.typography.labelSmall) },
                                         colors = NavigationBarItemDefaults.colors(

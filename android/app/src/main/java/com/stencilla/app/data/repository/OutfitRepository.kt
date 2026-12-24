@@ -19,11 +19,13 @@ import com.stencilla.app.data.remote.dto.OutfitResponse
 import com.stencilla.app.data.remote.dto.ShoppingSuggestionDto
 import com.stencilla.app.data.remote.dto.WardrobeItemInputDto
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -32,10 +34,23 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class OutfitLook(val outfit: OutfitEntity, val images: List<File>)
+data class OutfitLook(val outfit: OutfitEntity, val images: List<File>, val picture: File? = null)
+
+/** The picture to show for a day: of the clothes planned for it or, with nothing planned, the newest one made that day. */
+fun List<OutfitLook>.pictureFor(plannedIds: String?, day: LocalDate): File? {
+    fun ids(s: String) = s.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    val planned = ids(plannedIds.orEmpty())
+    return firstOrNull { look ->
+        look.picture != null && if (planned.isNotEmpty()) ids(look.outfit.itemIds) == planned
+        else Instant.ofEpochMilli(look.outfit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() == day
+    }?.picture
+}
 
 @Singleton
 class OutfitRepository @Inject constructor(
@@ -45,6 +60,7 @@ class OutfitRepository @Inject constructor(
     private val feedbackDao: OutfitFeedbackDao,
     private val clothingDao: ClothingItemDao,
 ) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
 
     fun observeHistory(): Flow<List<OutfitEntity>> = outfitDao.observeAll()
@@ -65,7 +81,8 @@ class OutfitRepository @Inject constructor(
     fun observeLooks(): Flow<List<OutfitLook>> = combine(outfitDao.observeAll(), clothingDao.observeAll()) { outfits, items ->
         val closet = items.associateBy { it.id }
         outfits.map { outfit ->
-            OutfitLook(outfit, listOfNotNull(picture(outfit.id)) + outfit.pieces(closet).map { File(it.localImagePath) }.filter { it.exists() })
+            val picture = picture(outfit.id)
+            OutfitLook(outfit, listOfNotNull(picture) + outfit.pieces(closet).map { File(it.localImagePath) }.filter { it.exists() }, picture)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -76,9 +93,12 @@ class OutfitRepository @Inject constructor(
 
     private fun pictureFile(outfitId: String) = File(context.filesDir, "outfits/$outfitId.jpg")
 
-    /** Makes the full-look picture once and keeps it on the phone, because each one uses the shared daily allowance. */
-    suspend fun createPicture(outfitId: String): File = withContext(Dispatchers.IO) {
-        picture(outfitId)?.let { return@withContext it }
+    /** Makes the full-look picture once and keeps it on the phone, because each one uses the shared daily allowance.
+     * Runs in the repository's own scope, so leaving the screen while it is being drawn does not lose it. */
+    suspend fun createPicture(outfitId: String): File = scope.async { drawPicture(outfitId) }.await()
+
+    private suspend fun drawPicture(outfitId: String): File {
+        picture(outfitId)?.let { return it }
         val closet = clothingDao.getAll().associateBy { it.id }
         val outfit = outfitDao.getById(outfitId) ?: error("This outfit is no longer saved.")
         val pieces = outfit.pieces(closet).take(MAX_PIECES)
@@ -95,7 +115,7 @@ class OutfitRepository @Inject constructor(
         partial.writeBytes(bytes)
         if (!partial.renameTo(file)) error("Could not save the picture.")
         outfitDao.insert(outfit)  // unchanged row: makes observeLooks() emit again with the new picture
-        file
+        return file
     }
 
     private fun describe(item: ClothingItemEntity): String =

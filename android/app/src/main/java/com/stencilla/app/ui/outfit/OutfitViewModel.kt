@@ -8,6 +8,7 @@ import com.stencilla.app.data.remote.dto.OutfitResponse
 import com.stencilla.app.data.repository.OutfitRepository
 import com.stencilla.app.data.repository.WardrobeRepository
 import com.stencilla.app.data.repository.ContextRepository
+import com.stencilla.app.data.repository.PlannerRepository
 import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class OutfitUiState(
@@ -40,6 +42,8 @@ data class OutfitUiState(
     val picture: File? = null,
     val isDrawing: Boolean = false,
     val pictureError: String? = null,
+    /** The day this outfit was added to the planner for. */
+    val plannedFor: LocalDate? = null,
 )
 
 @HiltViewModel
@@ -47,6 +51,7 @@ class OutfitViewModel @Inject constructor(
     private val outfitRepository: OutfitRepository,
     private val wardrobeRepository: WardrobeRepository,
     private val contextRepository: ContextRepository,
+    private val plannerRepository: PlannerRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OutfitUiState())
@@ -132,6 +137,7 @@ class OutfitViewModel @Inject constructor(
                         picture = null,
                         isDrawing = false,
                         pictureError = null,
+                        plannedFor = null,
                     )
                 }
             } catch (e: Exception) {
@@ -150,6 +156,18 @@ class OutfitViewModel @Inject constructor(
                 if (it.latestOutfitId != outfitId) it  // a newer outfit is on screen by now
                 else it.copy(isDrawing = false, picture = picture.getOrNull(), pictureError = picture.exceptionOrNull()?.let(ApiErrorParser::messageFor))
             }
+        }
+    }
+
+    fun addToPlanner(title: String, date: LocalDate, time: String?) {
+        val outfit = _uiState.value.result ?: return
+        val dressCode = _uiState.value.dressCode.takeIf { it != "unspecified" }
+        _uiState.update { it.copy(plannedFor = date) }
+        viewModelScope.launch {
+            plannerRepository.create(
+                title, date.toString(), time, outfit.occasion, dressCode, notes = null, isTrip = false, tripEndDate = null,
+                plannedOutfitIds = outfit.itemIds.joinToString(","),
+            )
         }
     }
 

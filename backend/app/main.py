@@ -27,6 +27,7 @@ def _ensure_columns() -> None:
             "weight_kg": "INTEGER", "chest_cm": "INTEGER", "waist_cm": "INTEGER",
             "hips_cm": "INTEGER", "shoulder_cm": "INTEGER", "inseam_cm": "INTEGER",
             "body_shape": "VARCHAR(40)", "top_size": "VARCHAR(20)", "bottom_size": "VARCHAR(20)",
+            "preferred_bottom_fit": "VARCHAR(40)",
             "shoe_size": "VARCHAR(20)", "undertone": "VARCHAR(40)", "hair_color": "VARCHAR(40)",
             "hair_length": "VARCHAR(40)", "metal_preference": "VARCHAR(40)", "accessory_preferences": "VARCHAR(300)",
             "preferred_patterns": "VARCHAR(300)", "avoid_colors": "VARCHAR(300)", "avoid_materials": "VARCHAR(300)",

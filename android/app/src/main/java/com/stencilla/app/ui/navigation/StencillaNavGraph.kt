@@ -67,9 +67,9 @@ fun StencillaNavGraph(navController: NavHostController) {
 
         composable(Routes.CREATE_OUTFIT) {
             OutfitScreen(
-                onNavigate = { navController.navigate(it) },
+                onNavigate = navController::openTab,
                 onViewHistory = { navController.navigate(Routes.HISTORY) },
-                onViewPlanner = { navController.navigate(Routes.PLANNER) },
+                onViewPlanner = { navController.openTab(Routes.PLANNER) },
                 onOpenVerifier = { navController.navigate(Routes.VERIFIER) },
             )
         }
@@ -93,13 +93,7 @@ fun StencillaNavGraph(navController: NavHostController) {
             ProfileScreen(
                 onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenSection = { navController.navigate(Routes.profileDetail(it)) },
-                onNavigateToCloset = {
-                    navController.navigate(Routes.CLOSET) {
-                        popUpTo(Routes.TODAY) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onNavigateToCloset = { navController.openTab(Routes.CLOSET) },
             )
         }
 

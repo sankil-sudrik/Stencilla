@@ -93,7 +93,15 @@ object StyleOptions {
 
     // Clothing items: same values the AI tagger is told to use (see tag_clothing_item in groq_service.py)
     val itemCategories = options("Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Watch", "Jewelry", "Belt", "Eyewear", "Headwear", "Scarf", "Accessory")
-    val itemFits = options("Slim", "Fitted", "Regular", "Relaxed", "Loose", "Oversized")
+    val bottomFits = options("Skinny", "Slim", "Straight", "Tapered", "Bootcut", "Flared", "Wide leg", "Baggy")
+    private val upperFits = options("Slim", "Fitted", "Regular", "Relaxed", "Loose", "Oversized")
+
+    /** The fits that make sense for a kind of clothing; none for shoes, watches and so on. */
+    fun itemFits(category: String?): List<ChipOption> = when (category) {
+        "bottom" -> bottomFits
+        "top", "dress", "outerwear" -> upperFits
+        else -> emptyList()
+    }
     val itemFormalities = options("Casual", "Smart casual", "Business casual", "Formal", "Athletic", "Loungewear")
     val itemSeasons = options("All season", "Spring", "Summer", "Autumn", "Winter")
 

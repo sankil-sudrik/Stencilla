@@ -125,7 +125,8 @@ fun ProfileScreen(
 
             Text("Personal style", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(value = state.details.preferredColors.orEmpty(), onValueChange = { v -> viewModel.edit { copy(preferredColors = v) } }, label = { Text("Preferred colors (e.g. navy, cream, olive)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            ChipSelector("Preferred fit", StyleOptions.preferredFits, state.preferredFits, viewModel::onPreferredFitsSelect)
+            ChipSelector("Preferred fit for tops", StyleOptions.preferredFits, state.preferredFits, viewModel::onPreferredFitsSelect)
+            ChipSelector("Preferred fit for bottoms", StyleOptions.bottomFits, state.details.preferredBottomFit, { v -> viewModel.edit { copy(preferredBottomFit = v) } })
             ChipSelector("Silhouette", StyleOptions.silhouettes, state.preferredSilhouettes, viewModel::onPreferredSilhouettesSelect)
             ChipSelector("Comfort", StyleOptions.comfortPriorities, state.comfortPriority, viewModel::onComfortPrioritySelect)
             ChipSelector("Formality", StyleOptions.formalityPreferences, state.formalityPreference, viewModel::onFormalityPreferenceSelect)

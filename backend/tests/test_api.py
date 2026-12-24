@@ -64,8 +64,8 @@ def test_profile_and_settings_round_trip(client, auth):
 
 
 def test_body_details_are_saved_checked_and_clearable(client, auth):
-    saved = client.put("/users/me", json={"weight_kg": 70, "top_size": "M"}, headers=auth).json()
-    assert (saved["weight_kg"], saved["top_size"]) == (70, "M")
+    saved = client.put("/users/me", json={"weight_kg": 70, "top_size": "M", "preferred_bottom_fit": "bootcut"}, headers=auth).json()
+    assert (saved["weight_kg"], saved["top_size"], saved["preferred_bottom_fit"]) == (70, "M", "bootcut")
     assert client.put("/users/me", json={"weight_kg": 5}, headers=auth).status_code == 422
     cleared = client.put("/users/me", json={"weight_kg": 0, "top_size": ""}, headers=auth).json()
     assert (cleared["weight_kg"], cleared["top_size"]) == (None, None)

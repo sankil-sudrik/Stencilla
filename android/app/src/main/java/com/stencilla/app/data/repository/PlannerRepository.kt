@@ -5,10 +5,12 @@ import com.stencilla.app.data.local.db.PlannerEventDao
 import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.*
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -52,16 +54,17 @@ class PlannerRepository @Inject constructor(
     suspend fun create(
         title: String, eventDate: String, eventTime: String?,
         occasion: String?, dressCode: String?, notes: String?,
-        isTrip: Boolean, tripEndDate: String?,
-    ): PlannerEventEntity {
+        isTrip: Boolean, tripEndDate: String?, plannedOutfitIds: String? = null,
+    ): PlannerEventEntity = withContext(NonCancellable) {  // leaving the screen must not cut off the upload
         val localId = dao.insert(
             PlannerEventEntity(
                 title = title, eventDate = eventDate, eventTime = eventTime,
                 occasion = occasion, dressCode = dressCode, notes = notes,
+                plannedOutfitIds = plannedOutfitIds,
                 isTrip = isTrip, tripEndDate = tripEndDate, synced = false,
             )
         ).toInt()
-        return push(dao.getById(localId)!!)
+        push(dao.getById(localId)!!)
     }
 
     /** Creates the event on the server unless it is already there. Locked so a retry cannot create it twice. */
@@ -72,6 +75,7 @@ class PlannerRepository @Inject constructor(
             val dto = api.createEvent(PlannerEventCreateDto(
                 title = local.title, eventDate = local.eventDate, eventTime = local.eventTime,
                 occasion = local.occasion, dressCode = local.dressCode, notes = local.notes,
+                plannedOutfitIds = local.plannedOutfitIds,
                 isTrip = local.isTrip, tripEndDate = local.tripEndDate,
             ))
             val synced = local.copy(serverId = dto.id, synced = true)
