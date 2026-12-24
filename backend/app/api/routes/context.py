@@ -1,11 +1,13 @@
 from urllib.parse import urlencode
 from urllib.request import urlopen
 import json
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.api.deps import get_current_user
 from app.models.user import User
 
 router = APIRouter(prefix="/context", tags=["context"])
+logger = logging.getLogger(__name__)
 
 
 @router.get("/weather")
@@ -24,6 +26,7 @@ def weather(
             raise ValueError("missing current conditions")
         return {"temperature": current["temperature_2m"], "condition": _condition(current.get("weather_code"))}
     except Exception as exc:
+        logger.warning("Weather lookup failed: %r", exc)
         raise HTTPException(status_code=502, detail="Weather provider unavailable") from exc
 
 
@@ -50,6 +53,7 @@ def forecast(
             for i, d in enumerate(dates[:days])
         ]}
     except Exception as exc:
+        logger.warning("Weather lookup failed: %r", exc)
         raise HTTPException(status_code=502, detail="Weather provider unavailable") from exc
 
 

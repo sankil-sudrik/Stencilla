@@ -229,3 +229,14 @@ def test_repeated_wrong_passwords_are_blocked(client):
     for _ in range(10):
         assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401
     assert client.post("/auth/login", json=creds).status_code == 429
+
+
+def test_picture_failure_reason_is_logged_without_the_token(monkeypatch, caplog):
+    monkeypatch.setattr(image_service.settings, "CLOUDFLARE_ACCOUNT_ID", "acc")
+    monkeypatch.setattr(image_service.settings, "CLOUDFLARE_API_TOKEN", "secret-token")
+    refused = httpx.Response(403, text="Authentication error", request=httpx.Request("POST", "https://x.test"))
+    monkeypatch.setattr(image_service.httpx, "post", lambda *a, **k: refused)
+    with pytest.raises(image_service.AIServiceError):
+        image_service.generate_picture([("top", "navy tee")], [])
+    assert "403 Authentication error" in caplog.text
+    assert "secret-token" not in caplog.text

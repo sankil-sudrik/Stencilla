@@ -1,5 +1,6 @@
 """Outfit pictures from FLUX.2 klein 4B on Cloudflare Workers AI."""
 import base64
+import logging
 
 import httpx
 
@@ -7,6 +8,7 @@ from app.core.config import settings
 from app.services.groq_service import AIServiceError
 
 _MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
+logger = logging.getLogger(__name__)
 MAX_REFERENCES = 4  # model limit; each photo must also be smaller than 512x512
 
 
@@ -43,6 +45,8 @@ def generate_picture(slots: list[tuple[str, str]], photos: list[tuple[bytes, str
     url = f"https://api.cloudflare.com/client/v4/accounts/{settings.CLOUDFLARE_ACCOUNT_ID}/ai/run/{_MODEL}"
     try:
         resp = httpx.post(url, headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"}, files=form, timeout=80)
+        if resp.is_error:
+            logger.warning("Cloudflare refused the picture: %s %s", resp.status_code, resp.text[:300])
         if resp.status_code == 429 and "daily" in resp.text.lower():
             raise DailyLimitReached(resp.text[:200])
         resp.raise_for_status()
@@ -51,4 +55,5 @@ def generate_picture(slots: list[tuple[str, str]], photos: list[tuple[bytes, str
     except AIServiceError:
         raise
     except Exception as exc:
+        logger.warning("Outfit picture failed: %s", type(exc).__name__)
         raise AIServiceError(str(exc)) from exc
