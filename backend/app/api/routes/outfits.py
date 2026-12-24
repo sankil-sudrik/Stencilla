@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
@@ -14,6 +15,7 @@ from app.services.image_service import MAX_REFERENCES, DailyLimitReached, Images
 MAX_REFERENCE_BYTES = 1024 * 1024
 _picture_slots = TypeAdapter(Annotated[list[PictureSlot], Field(min_length=1, max_length=len(OUTFIT_SLOTS))])
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/outfits", tags=["outfits"])
 
 
@@ -48,16 +50,20 @@ def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_curr
 
     profile = ProfileUpdate.model_validate(current_user, from_attributes=True).model_dump(exclude={"full_name"}, exclude_none=True)
 
-    try:
-        result = generate_outfit(
-            profile=profile, wardrobe_items=[i.model_dump(exclude_none=True) for i in payload.wardrobe_items],
-            occasion=payload.occasion, dress_code=payload.dress_code, anchor_item=anchor_item,
-            notes=payload.notes, weather_temp=payload.weather_temp,
-            weather_condition=payload.weather_condition, calendar_event=payload.calendar_event,
-            preference_summary=payload.preference_summary,
-        )
-    except AIServiceError as exc:
-        raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
+    for last_try in (False, True):  # the model sometimes fails once and then answers
+        try:
+            result = generate_outfit(
+                profile=profile, wardrobe_items=[i.model_dump(exclude_none=True) for i in payload.wardrobe_items],
+                occasion=payload.occasion, dress_code=payload.dress_code, anchor_item=anchor_item,
+                notes=payload.notes, weather_temp=payload.weather_temp,
+                weather_condition=payload.weather_condition, calendar_event=payload.calendar_event,
+                preference_summary=payload.preference_summary,
+            )
+            break
+        except AIServiceError as exc:
+            logger.warning("Outfit suggestion failed: %s", str(exc)[:300])
+            if last_try:
+                raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
 
     try:
         closet = {i.id: i for i in payload.wardrobe_items}

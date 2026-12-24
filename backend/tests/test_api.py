@@ -113,6 +113,25 @@ def test_malformed_model_reply_is_a_502(client, auth, monkeypatch):
     assert r.status_code == 502
 
 
+def test_outfit_is_retried_once_and_the_reason_logged(client, auth, monkeypatch, caplog):
+    replies = []
+
+    def flaky(**_):
+        reply = replies.pop(0)
+        if reply is None:
+            raise outfits.AIServiceError("model hiccup")
+        return reply
+
+    monkeypatch.setattr(outfits, "generate_outfit", flaky)
+    body = {"occasion": "work", "wardrobe_items": [{"id": "a", "category": "top"}]}
+    replies[:] = [None, {"slots": [{"slot": "top", "item_id": "a"}]}]
+    assert client.post("/outfits/suggest", json=body, headers=auth).json()["item_ids"] == ["a"]
+    assert "model hiccup" in caplog.text
+    replies[:] = [None, None]
+    assert client.post("/outfits/suggest", json=body, headers=auth).status_code == 502
+    assert replies == []
+
+
 def test_event_outfit(client, auth, monkeypatch):
     event = client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth).json()
     url = f"/planner/events/{event['id']}/outfit"
