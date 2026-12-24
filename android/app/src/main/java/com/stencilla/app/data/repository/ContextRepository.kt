@@ -3,33 +3,53 @@ package com.stencilla.app.data.repository
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
-import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.WeatherResponse
-import com.stencilla.app.data.remote.dto.ForecastDay
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+import java.util.Locale
 import javax.inject.Inject
 
 data class DeviceContext(val weather: WeatherResponse?, val calendarEvent: String?)
-data class PlannerContext(val forecast: List<ForecastDay>, val events: Map<String, String>)
 
 class ContextRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val api: ApiService,
 ) {
     suspend fun load(): DeviceContext {
         val location = location()
-        val weather = location?.let { runCatching { api.getWeather(it.latitude, it.longitude) }.getOrNull() }
+        val weather = location?.let { runCatching { currentWeather(it) }.getOrNull() }
         return DeviceContext(weather, nextCalendarEvent())
     }
 
-    suspend fun loadPlannerContext(): PlannerContext {
-        val location = location()
-        val forecast = location?.let { runCatching { api.getForecast(it.latitude, it.longitude) }.getOrDefault(com.stencilla.app.data.remote.dto.ForecastResponse(emptyList())).days }
-            ?: emptyList()
-        return PlannerContext(forecast, weekEvents())
+    private suspend fun currentWeather(location: Location): WeatherResponse {
+        val current = openMeteo(location, "current=temperature_2m,weather_code").getJSONObject("current")
+        return WeatherResponse(current.getDouble("temperature_2m"), condition(current.optInt("weather_code", -1)))
+    }
+
+    // Called from the phone because Open-Meteo limits requests per address and Render's servers share theirs.
+    // Two decimals (about 1 km) is enough for weather and keeps the exact position private.
+    private suspend fun openMeteo(location: Location, fields: String): JSONObject = withContext(Dispatchers.IO) {
+        val place = "latitude=%.2f&longitude=%.2f".format(Locale.US, location.latitude, location.longitude)
+        val connection = URL("https://api.open-meteo.com/v1/forecast?$place&$fields").openConnection()
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 5_000
+        JSONObject(connection.getInputStream().bufferedReader().use { it.readText() })
+    }
+
+    private fun condition(code: Int) = when (code) {
+        0, 1 -> "Sunny"
+        2, 3 -> "Cloudy"
+        45, 48 -> "Foggy"
+        in 51..67, in 80..82 -> "Rainy"
+        in 71..77, 85, 86 -> "Snowy"
+        in 95..99 -> "Stormy"
+        else -> "Unknown"
     }
 
     private fun location() = if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -50,29 +70,5 @@ class ContextRepository @Inject constructor(
         )
         cursor?.use { if (it.moveToFirst()) return it.getString(1)?.takeIf(String::isNotBlank) }
         return null
-    }
-
-    private fun weekEvents(): Map<String, String> {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyMap()
-        val start = System.currentTimeMillis()
-        val end = start + 7 * 24 * 60 * 60 * 1000L
-        val result = linkedMapOf<String, String>()
-        val cursor = context.contentResolver.query(
-            CalendarContract.Instances.CONTENT_URI.buildUpon().apply {
-                appendPath(start.toString()); appendPath(end.toString())
-            }.build(), arrayOf(CalendarContract.Instances.BEGIN, CalendarContract.Instances.TITLE),
-            null, null, "${CalendarContract.Instances.BEGIN} ASC",
-        )
-        cursor?.use {
-            val beginIndex = it.getColumnIndex(CalendarContract.Instances.BEGIN)
-            val titleIndex = it.getColumnIndex(CalendarContract.Instances.TITLE)
-            while (it.moveToNext()) {
-                val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                    .format(java.util.Date(it.getLong(beginIndex)))
-                val title = it.getString(titleIndex)?.trim().orEmpty()
-                if (title.isNotEmpty()) result[day] = listOfNotNull(result[day], title).joinToString(" · ").take(120)
-            }
-        }
-        return result
     }
 }

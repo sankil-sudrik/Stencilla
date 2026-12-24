@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
@@ -10,6 +12,7 @@ from app.services.wardrobe_analytics import compute_analytics, search_items, fil
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
+logger = logging.getLogger(__name__)
 
 
 @router.post("/tag", response_model=ClothingTagResponse)
@@ -27,6 +30,7 @@ async def tag_item(
         tags = await run_in_threadpool(tag_clothing_item, image_bytes, content_type=image.content_type or "image/jpeg")
         return ClothingTagResponse(**tags)
     except (AIServiceError, ValueError, TypeError) as exc:
+        logger.warning("Clothing recognition failed: %s: %s", type(exc).__name__, str(exc)[:300])
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
 
 

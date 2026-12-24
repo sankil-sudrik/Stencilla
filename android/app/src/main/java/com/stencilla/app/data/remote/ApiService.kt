@@ -66,20 +66,6 @@ interface ApiService {
     @POST("outfits/suggest")
     suspend fun suggestOutfit(@Body request: OutfitRequest): OutfitResponse
 
-    // ─── Context ─────────────────────────────────────────────────────────────
-    @GET("context/weather")
-    suspend fun getWeather(
-        @Query("latitude") latitude: Double,
-        @Query("longitude") longitude: Double,
-    ): WeatherResponse
-
-    @GET("context/forecast")
-    suspend fun getForecast(
-        @Query("latitude") latitude: Double,
-        @Query("longitude") longitude: Double,
-        @Query("days") days: Int = 7,
-    ): ForecastResponse
-
     // ─── Verifier ────────────────────────────────────────────────────────────
     /** [slots] is a JSON list of [PictureSlotDto]; the photos show the first pieces in that list. */
     @Multipart
