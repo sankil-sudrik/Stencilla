@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.data.repository.WardrobeRepository
 import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +20,8 @@ data class AddItemUiState(
     val isUploading: Boolean = false,
     val errorMessage: String? = null,
     val uploaded: Boolean = false,
+    /** What the user filled in; blanks are left to the AI tagger. */
+    val tags: ClothingTagResponse = ClothingTagResponse(),
     val brand: String = "",
     val size: String = "",
     val condition: String = "good",
@@ -44,6 +47,7 @@ class AddItemViewModel @Inject constructor(
         _uiState.update { it.copy(selectedImageUri = null) }
     }
 
+    fun editTags(change: ClothingTagResponse.() -> ClothingTagResponse) = _uiState.update { it.copy(tags = it.tags.change()) }
     fun onBrandChange(value: String) = _uiState.update { it.copy(brand = value) }
     fun onSizeChange(value: String) = _uiState.update { it.copy(size = value) }
     fun onConditionChange(value: String) = _uiState.update { it.copy(condition = value) }
@@ -62,6 +66,7 @@ class AddItemViewModel @Inject constructor(
                     context, uri, current.brand, current.size, current.condition,
                     current.availability, current.laundryState, current.repairNote,
                     current.purchasePrice.toDoubleOrNull()?.takeIf { it >= 0 }?.times(100)?.toInt(),
+                    current.tags,
                 )
                 _uiState.update { it.copy(isUploading = false, uploaded = true) }
             } catch (e: Exception) {

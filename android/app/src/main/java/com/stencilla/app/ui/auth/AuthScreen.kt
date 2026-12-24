@@ -27,7 +27,7 @@ import com.stencilla.app.ui.theme.*
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit,
+    onAuthSuccess: (isNewAccount: Boolean) -> Unit,
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -38,7 +38,7 @@ fun AuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.isAuthenticated) {
-        if (uiState.isAuthenticated) onAuthSuccess()
+        if (uiState.isAuthenticated) onAuthSuccess(uiState.isNewAccount)
     }
 
     Box(
@@ -87,7 +87,7 @@ fun AuthScreen(
                         TextButton(onClick = { isLogin = value }) {
                             Text(
                                 text = label,
-                                color = if (selected) StencillaCardWhite else StencillaGray,
+                                color = if (selected) OnBrand else StencillaGray,
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -163,14 +163,14 @@ fun AuthScreen(
                 if (uiState.isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        color = StencillaCardWhite,
+                        color = OnBrand,
                         strokeWidth = 2.dp,
                     )
                 } else {
                     Text(
                         text = if (isLogin) "Sign In" else "Create Account",
                         style = MaterialTheme.typography.labelLarge,
-                        color = StencillaCardWhite,
+                        color = OnBrand,
                     )
                 }
             }

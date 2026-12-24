@@ -3,19 +3,23 @@ services:
     name: stencilla-backend
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    rootDir: .
+    dockerContext: ./backend
     plan: free
     envVars:
       - key: JWT_SECRET
         generateValue: true
-      - key: TURSO_DATABASE_URL
-        sync: false   # set manually in Render dashboard
-      - key: TURSO_AUTH_TOKEN
-        sync: false
+      - key: DATABASE_URL
+        sync: false   # Supabase Postgres URI, set manually in Render dashboard
+      - key: SUPABASE_URL
+        value: https://wijegsgaqomijkwjwrwi.supabase.co
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_VISION_MODEL
-        value: meta-llama/llama-4-scout-17b-16e-instruct
+        value: qwen/qwen3.8-27b
       - key: GROQ_TEXT_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
+      - key: CLOUDFLARE_ACCOUNT_ID   # outfit pictures; the app works without them
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
     healthCheckPath: /health

@@ -2,8 +2,9 @@ package com.stencilla.app.di
 
 import android.content.Context
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import com.stencilla.app.BuildConfig
 import com.stencilla.app.data.remote.ApiService
+import com.stencilla.app.data.repository.authDataStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,11 +16,12 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
-private val Context.authTokenStore by preferencesDataStore(name = "stencilla_auth")
 private val TOKEN_KEY = stringPreferencesKey("access_token")
 
 @Module
@@ -34,7 +36,7 @@ object NetworkModule {
     fun provideAuthInterceptor(@ApplicationContext ctx: Context): Interceptor =
         Interceptor { chain ->
             val token = runBlocking {
-                ctx.authTokenStore.data.first()[TOKEN_KEY]
+                ctx.authDataStore.data.first()[TOKEN_KEY]
             }
             val request = if (!token.isNullOrBlank()) {
                 chain.request().newBuilder()
@@ -53,12 +55,13 @@ object NetworkModule {
             .addInterceptor(authInterceptor)
             .addInterceptor(
                 HttpLoggingInterceptor().apply {
-                    level = HttpLoggingInterceptor.Level.BODY
+                    // Bodies contain passwords and tokens, so release builds must not log them.
+                    level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
                 }
             )
             .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)   // AI calls can be slow
-            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)   // a sleeping free Render service takes about a minute to wake
+            .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
 
@@ -68,7 +71,10 @@ object NetworkModule {
         Retrofit.Builder()
             .baseUrl(BASE_URL)
             .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(
+                Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false; encodeDefaults = true }
+                    .asConverterFactory("application/json".toMediaType())
+            )
             .build()
 
     @Provides

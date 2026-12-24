@@ -1,0 +1,19 @@
+# Secrets
+.env
+*.jks
+*.keystore
+keystore.properties
+
+# Local data
+*.db
+
+# Build output
+build/
+.gradle/
+.kotlin/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+node_modules/

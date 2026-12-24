@@ -12,5 +12,9 @@ object Routes {
     const val ADD_ITEM    = "add_item"
     const val VERIFIER    = "verifier"
     const val STYLE_NOTES = "style_notes"
+    const val CREATE_OUTFIT = "create_outfit"
+    const val HISTORY = "outfit_history"
+    const val PROFILE_DETAIL = "profile_detail/{section}"
+    fun profileDetail(section: String) = "profile_detail/$section"
     const val SETTINGS    = "settings"
 }

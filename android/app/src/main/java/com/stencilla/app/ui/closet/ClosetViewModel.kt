@@ -3,12 +3,14 @@ package com.stencilla.app.ui.closet
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.ClothingItemDao
+import com.stencilla.app.data.local.db.OutfitDao
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.dto.CategoryCountDto
 import com.stencilla.app.data.remote.dto.ColorEntryDto
 import com.stencilla.app.data.remote.dto.SmartCategoryDto
 import com.stencilla.app.data.repository.WardrobeAnalyticsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -34,6 +36,7 @@ data class ClosetUiState(
 @HiltViewModel
 class ClosetViewModel @Inject constructor(
     private val clothingDao: ClothingItemDao,
+    private val outfitDao: OutfitDao,
     private val analyticsRepo: WardrobeAnalyticsRepository,
 ) : ViewModel() {
 
@@ -45,29 +48,44 @@ class ClosetViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             clothingDao.observeAll().collect { items ->
-                _uiState.update { it.copy(allItems = items, totalCount = items.size) }
+                _uiState.update {
+                    it.copy(
+                        allItems = items,
+                        totalCount = items.size,
+                        utilizationPct = if (items.isEmpty()) 0 else items.count { i -> i.wearCount > 0 } * 100 / items.size,
+                    )
+                }
                 applyFilterAndSearch()
             }
         }
-        refreshAnalytics()
+        viewModelScope.launch {
+            outfitDao.observeAll().collect { outfits -> _uiState.update { it.copy(outfitCount = outfits.size) } }
+        }
+        viewModelScope.launch {
+            clothingDao.observeAll()
+                .map { items -> items.filter { it.aiTagged }.map { it.id }.toSet() }
+                .distinctUntilChanged()
+                .collectLatest {
+                    delay(500) // several clothes added in a row make one request
+                    refreshAnalytics()
+                }
+        }
     }
 
-    fun refreshAnalytics() {
-        viewModelScope.launch {
-            try {
-                val analytics = analyticsRepo.getAnalytics()
-                _uiState.update {
-                    it.copy(
-                        outfitCount = analytics.outfitCount,
-                        utilizationPct = analytics.utilizationPct,
-                        topColors = analytics.topColors,
-                        categoryBreakdown = analytics.categoryBreakdown,
-                        smartCategories = analytics.smartCategories,
-                        aiSuggestion = analytics.aiSuggestion.takeIf { s -> s.isNotBlank() },
-                    )
-                }
-            } catch (_: Exception) { /* offline — keep local data */ }
-        }
+    private suspend fun refreshAnalytics() {
+        try {
+            val analytics = analyticsRepo.getAnalytics()
+            _uiState.update {
+                it.copy(
+                    topColors = analytics.topColors,
+                    categoryBreakdown = analytics.categoryBreakdown,
+                    smartCategories = analytics.smartCategories,
+                    aiSuggestion = analytics.aiSuggestion.takeIf { s -> s.isNotBlank() },
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) { /* offline — keep local data */ }
     }
 
     fun onSearchQuery(query: String) {
@@ -128,11 +146,8 @@ class ClosetViewModel @Inject constructor(
         val state = _uiState.value
         var items = state.allItems
         if (state.activeFilter != "All") {
-            val filter = state.activeFilter.lowercase()
-            items = items.filter { item ->
-                listOfNotNull(item.category, item.subcategory)
-                    .any { it.lowercase().contains(filter) }
-            }
+            val categories = FILTER_CATEGORIES[state.activeFilter].orEmpty()
+            items = items.filter { it.category?.lowercase() in categories }
         }
         if (state.searchQuery.isNotBlank()) {
             val q = state.searchQuery.lowercase()
@@ -147,3 +162,14 @@ class ClosetViewModel @Inject constructor(
 
     fun clearSnack() = _uiState.update { it.copy(snackMessage = null) }
 }
+
+/** Offline version of the server's filter: closet chip to the item categories it shows. */
+private val FILTER_CATEGORIES = mapOf(
+    "Tops" to setOf("top"),
+    "Bottoms" to setOf("bottom"),
+    "Dresses" to setOf("dress"),
+    "Outers" to setOf("outerwear"),
+    "Shoes" to setOf("shoes"),
+    "Bags" to setOf("bag"),
+    "Accessories" to setOf("watch", "jewelry", "belt", "eyewear", "headwear", "scarf", "accessory"),
+)

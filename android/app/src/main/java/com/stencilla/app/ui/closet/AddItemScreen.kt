@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.stencilla.app.util.ImageFileUtil
+import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.ui.components.ChipOption
 import com.stencilla.app.ui.components.ChipSelector
 
@@ -89,6 +92,7 @@ fun AddItemScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -104,6 +108,26 @@ fun AddItemScreen(
                 )
 
                 Text("Item details", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "All optional. The AI fills in whatever you leave blank.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ChipSelector("Category", StyleOptions.itemCategories, state.tags.category, { v -> viewModel.editTags { copy(category = v.takeIf { it != category }) } })
+                OutlinedTextField(
+                    value = state.tags.subcategory.orEmpty(),
+                    onValueChange = { v -> viewModel.editTags { copy(subcategory = v) } },
+                    label = { Text("Type (e.g. t-shirt, saree, sneakers)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+                ChipSelector("Main colour", StyleOptions.colors, state.tags.colorPrimary, { v -> viewModel.editTags { copy(colorPrimary = v.takeIf { it != colorPrimary }) } })
+                ChipSelector("Second colour", StyleOptions.colors, state.tags.colorSecondary, { v -> viewModel.editTags { copy(colorSecondary = v.takeIf { it != colorSecondary }) } })
+                ChipSelector("Pattern", StyleOptions.patterns, state.tags.pattern, { v -> viewModel.editTags { copy(pattern = v.takeIf { it != pattern }) } })
+                ChipSelector("Material", StyleOptions.materials, state.tags.material, { v -> viewModel.editTags { copy(material = v.takeIf { it != material }) } })
+                ChipSelector("Fit", StyleOptions.itemFits, state.tags.fit, { v -> viewModel.editTags { copy(fit = v.takeIf { it != fit }) } })
+                ChipSelector("Formality", StyleOptions.itemFormalities, state.tags.formality, { v -> viewModel.editTags { copy(formality = v.takeIf { it != formality }) } })
+                ChipSelector("Season", StyleOptions.itemSeasons, state.tags.season, { v -> viewModel.editTags { copy(season = v.takeIf { it != season }) } })
                 OutlinedTextField(
                     value = state.brand,
                     onValueChange = viewModel::onBrandChange,

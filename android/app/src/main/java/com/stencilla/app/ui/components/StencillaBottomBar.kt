@@ -10,13 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.navigation.Routes
 import com.stencilla.app.ui.theme.StencillaIcons
-
-// ── Design tokens (matches design's bottom nav) ───────────────────────
-private val Brand       = Color(0xFFC26D53)   // terracotta active
-private val G1          = Color(0xFF111827)
-private val G4          = Color(0xFF9CA3AF)   // inactive icon/label
 
 /**
  * Bottom navigation bar styled to exactly match the Stitch design:
@@ -35,11 +31,11 @@ fun StencillaBottomBar(currentRoute: String, onNavigate: (String) -> Unit) {
     )
 
     NavigationBar(
-        containerColor = Color.White,
+        containerColor = SColors.Surface,
         tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White)
+            .background(SColors.Surface)
     ) {
         items.forEach { (route, icon, label) ->
             val selected = currentRoute == route
@@ -50,7 +46,7 @@ fun StencillaBottomBar(currentRoute: String, onNavigate: (String) -> Unit) {
                     Icon(
                         imageVector = icon,
                         contentDescription = label,
-                        tint = if (selected) Brand else G4,
+                        tint = if (selected) SColors.Brand else SColors.G4,
                         modifier = Modifier.size(22.dp)
                     )
                 },
@@ -59,13 +55,13 @@ fun StencillaBottomBar(currentRoute: String, onNavigate: (String) -> Unit) {
                         label,
                         fontSize = 10.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) Brand else G4
+                        color = if (selected) SColors.Brand else SColors.G4
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor   = Brand,
-                    unselectedIconColor = G4,
-                    indicatorColor      = Color.Transparent  // removes the pill highlight
+                    selectedIconColor   = SColors.Brand,
+                    unselectedIconColor = SColors.G4,
+                    indicatorColor      = androidx.compose.ui.graphics.Color.Transparent  // removes the pill highlight
                 )
             )
         }

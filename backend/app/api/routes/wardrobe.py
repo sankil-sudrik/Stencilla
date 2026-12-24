@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.schemas.outfit import (
@@ -23,10 +24,10 @@ async def tag_item(
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Empty image")
     try:
-        tags = tag_clothing_item(image_bytes, content_type=image.content_type or "image/jpeg")
-    except AIServiceError as exc:
+        tags = await run_in_threadpool(tag_clothing_item, image_bytes, content_type=image.content_type or "image/jpeg")
+        return ClothingTagResponse(**tags)
+    except (AIServiceError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
-    return ClothingTagResponse(**tags)
 
 
 @router.post("/analytics", response_model=WardrobeAnalyticsResponse)

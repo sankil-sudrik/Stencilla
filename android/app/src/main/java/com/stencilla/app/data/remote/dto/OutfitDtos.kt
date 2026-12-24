@@ -48,6 +48,12 @@ data class OutfitResponse(
 )
 
 @Serializable
+data class PictureSlotDto(
+    val slot: String,
+    val description: String,
+)
+
+@Serializable
 data class OutfitVerificationResponse(
     @SerialName("fit_feedback") val fitFeedback: String = "",
     @SerialName("color_feedback") val colorFeedback: String = "",

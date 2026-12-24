@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 from app.api.routes import (
     auth, context, outfits, shopping, users,
     verifier, wardrobe, stylenotes, planner, settings as settings_router,
@@ -16,15 +18,22 @@ def _ensure_columns() -> None:
 
     if "users" in inspector.get_table_names():
         existing_u = {c["name"] for c in inspector.get_columns("users")}
+        bool_t = "BOOLEAN DEFAULT TRUE" if engine.dialect.name == "postgresql" else "INTEGER DEFAULT 1"
         user_cols = {
             "preferred_colors": "VARCHAR(300)", "preferred_fits": "VARCHAR(120)",
             "preferred_silhouettes": "VARCHAR(120)", "comfort_priority": "VARCHAR(40)",
             "formality_preference": "VARCHAR(40)", "modesty_preference": "VARCHAR(40)",
             "style_inspirations": "VARCHAR(500)", "confidence_signals": "VARCHAR(500)",
-            "notification_outfit": "INTEGER DEFAULT 1",
-            "notification_planner": "INTEGER DEFAULT 1",
-            "notification_tips": "INTEGER DEFAULT 1",
-            "privacy_analytics": "INTEGER DEFAULT 1",
+            "weight_kg": "INTEGER", "chest_cm": "INTEGER", "waist_cm": "INTEGER",
+            "hips_cm": "INTEGER", "shoulder_cm": "INTEGER", "inseam_cm": "INTEGER",
+            "body_shape": "VARCHAR(40)", "top_size": "VARCHAR(20)", "bottom_size": "VARCHAR(20)",
+            "shoe_size": "VARCHAR(20)", "undertone": "VARCHAR(40)", "hair_color": "VARCHAR(40)",
+            "hair_length": "VARCHAR(40)", "metal_preference": "VARCHAR(40)", "accessory_preferences": "VARCHAR(300)",
+            "preferred_patterns": "VARCHAR(300)", "avoid_colors": "VARCHAR(300)", "avoid_materials": "VARCHAR(300)",
+            "usual_occasions": "VARCHAR(300)", "climate": "VARCHAR(40)", "budget_range": "VARCHAR(40)",
+            "favorite_brands": "VARCHAR(300)",
+            "notification_outfit": bool_t, "notification_planner": bool_t,
+            "notification_tips": bool_t, "privacy_analytics": bool_t,
         }
         with engine.begin() as conn:
             for name, type_ in user_cols.items():
@@ -54,6 +63,13 @@ app.add_middleware(
     allow_methods=[],
     allow_headers=[],
 )
+
+
+# Postgres enforces column lengths and NOT NULL; report those as bad input, not a crash.
+@app.exception_handler(DataError)
+@app.exception_handler(IntegrityError)
+def invalid_data(_: Request, __: Exception):
+    return JSONResponse(status_code=422, content={"detail": "Invalid or conflicting data"})
 
 
 @app.get("/health")

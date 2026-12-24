@@ -113,12 +113,13 @@ def filter_items(
         # Map UI-friendly filter names to tag values
         category_map = {
             "tops": ["shirt", "top", "blouse", "t-shirt", "tee", "sweater", "hoodie", "tank"],
-            "bottoms": ["jeans", "trousers", "pants", "shorts", "skirt", "leggings"],
+            "bottoms": ["bottom", "jeans", "trousers", "pants", "shorts", "skirt", "leggings"],
             "dresses": ["dress", "gown", "jumpsuit", "romper"],
-            "outers": ["jacket", "coat", "blazer", "cardigan", "vest", "hoodie"],
+            "outers": ["outerwear", "jacket", "coat", "blazer", "cardigan", "vest", "hoodie"],
             "shoes": ["shoes", "sneakers", "boots", "sandals", "heels", "loafers", "flats"],
             "bags": ["bag", "backpack", "purse", "tote", "clutch", "wallet"],
-            "accessories": ["belt", "scarf", "hat", "cap", "watch", "jewelry", "sunglasses"],
+            "accessories": ["belt", "scarf", "hat", "cap", "watch", "jewelry", "sunglasses",
+                            "eyewear", "headwear", "accessory"],
         }
         keywords = category_map.get(cat_lower, [cat_lower])
         result = [i for i in result if any(

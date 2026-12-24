@@ -174,24 +174,34 @@ object StencillaIcons {
     // TODAY — quick action icons
     // ─────────────────────────────────────────────────────────────────────
 
-    /** Create Outfit — shirt silhouette */
+    /** Create Outfit — T-shirt with crew neck, sleeves, and button placket */
     val Shirt: ImageVector get() = stroke("Shirt") {
         path(
             stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round
         ) {
-            moveTo(20.38f, 3.62f)
-            lineTo(16f, 2f)
-            curveTo(16f, 2f, 14.5f, 5f, 12f, 5f)
-            curveTo(9.5f, 5f, 8f, 2f, 8f, 2f)
-            lineTo(3.62f, 3.62f)
-            lineTo(2f, 9f)
-            lineTo(5f, 10f)
-            verticalLineTo(21f)
-            horizontalLineTo(19f)
-            verticalLineTo(10f)
-            lineTo(22f, 9f)
-            lineTo(20.38f, 3.62f); close()
+            // crew neck curve
+            moveTo(9f, 6f)
+            curveTo(9f, 4.9f, 10.34f, 4f, 12f, 4f)
+            curveTo(13.66f, 4f, 15f, 4.9f, 15f, 6f)
+            // right shoulder to neck
+            lineTo(17.5f, 9f)
+            // right sleeve seam
+            lineTo(18.5f, 9.5f)
+            curveTo(19.5f, 10.5f, 20f, 12f, 20f, 13f)
+            verticalLineTo(20f)
+            curveTo(20f, 20.55f, 19.55f, 21f, 19f, 21f)
+            horizontalLineTo(5f)
+            curveTo(4.45f, 21f, 4f, 20.55f, 4f, 20f)
+            verticalLineTo(13f)
+            curveTo(4f, 12f, 4.5f, 10.5f, 5.5f, 9.5f)
+            // left sleeve seam
+            lineTo(6.5f, 9f)
+            lineTo(9f, 6f); close()
+            // button placket
+            moveTo(12f, 11f); verticalLineTo(19f)
+            moveTo(10.5f, 13f); horizontalLineTo(13.5f)
+            moveTo(10.5f, 16f); horizontalLineTo(13.5f)
         }
     }
 
@@ -232,27 +242,26 @@ object StencillaIcons {
         }
     }
 
-    /** Weather Aware — cloud with rain */
+    /** Weather Aware — cloud with a droplet badge */
     val CloudRain: ImageVector get() = stroke("CloudRain") {
         path(
             stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f,
             strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round
         ) {
-            moveTo(16f, 13f)
-            verticalLineTo(21f)
-            moveTo(8f, 13f)
-            verticalLineTo(21f)
-            moveTo(12f, 15f)
-            verticalLineTo(23f)
-            moveTo(20f, 16.58f)
-            curveTo(21.22f, 15.83f, 22f, 14.51f, 22f, 13f)
-            curveTo(22f, 10.79f, 20.21f, 9f, 18f, 9f)
-            horizontalLineTo(16.74f)
-            curveTo(16.31f, 7.32f, 15.12f, 5.92f, 13.56f, 5.2f)
-            curveTo(12f, 4.48f, 10.2f, 4.56f, 8.7f, 5.41f)
-            curveTo(7.21f, 6.26f, 6.16f, 7.8f, 6f, 9.53f)
-            curveTo(4.27f, 9.87f, 3f, 11.31f, 3f, 13f)
-            curveTo(3f, 14.93f, 4.49f, 16.5f, 6.38f, 16.58f)
+            // Cloud body
+            moveTo(19.35f, 10.04f)
+            curveTo(18.67f, 6.59f, 15.64f, 4f, 12f, 4f)
+            curveTo(9.11f, 4f, 6.61f, 6.46f, 6f, 9.29f)
+            curveTo(3.11f, 9.5f, 1f, 11.9f, 1f, 15f)
+            curveTo(1f, 17.76f, 3.24f, 20f, 6f, 20f)
+            horizontalLineTo(18f)
+            curveTo(19.66f, 20f, 21f, 18.21f, 21f, 16f)
+            curveTo(21f, 13.71f, 19.79f, 11.74f, 19.35f, 10.04f); close()
+            // Rain droplet — single teardrop hanging below cloud
+            moveTo(14.5f, 21.5f)
+            curveTo(14.5f, 20.5f, 13.83f, 20f, 13f, 20f)
+            curveTo(12.17f, 20f, 11.5f, 20.5f, 11.5f, 21.5f)
+            curveTo(11.5f, 22.5f, 13f, 23.5f, 14.5f, 21.5f); close()
         }
     }
 

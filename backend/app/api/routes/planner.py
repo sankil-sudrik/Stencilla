@@ -9,7 +9,6 @@ from app.schemas.planner import (
     PlannerEventCreate, PlannerEventResponse, PlannerEventUpdate,
     OutfitForEventRequest, OutfitForEventResponse,
 )
-from app.schemas.outfit import WardrobeItemInput
 from app.services.groq_service import AIServiceError, generate_outfit_for_event
 
 router = APIRouter(prefix="/planner", tags=["planner"])
@@ -146,7 +145,7 @@ def outfit_for_event(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    wardrobe_dicts = [WardrobeItemInput(**item).model_dump() for item in payload.wardrobe_items]
+    wardrobe_dicts = [item.model_dump() for item in payload.wardrobe_items]
 
     try:
         result = generate_outfit_for_event(
@@ -161,7 +160,7 @@ def outfit_for_event(
 
     # Save chosen outfit IDs back to the event so the calendar strip can show them
     valid_ids = {item["id"] for item in wardrobe_dicts}
-    chosen = [i for i in result.get("item_ids", []) if i in valid_ids]
+    chosen = [i for i in result.get("item_ids") or [] if isinstance(i, str) and i in valid_ids]
     event.planned_outfit_ids = ",".join(chosen)
     event.updated_at = datetime.datetime.now(datetime.timezone.utc)
     db.commit()

@@ -1,9 +1,14 @@
 package com.stencilla.app
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -11,7 +16,6 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.stencilla.app.ui.navigation.Routes
@@ -26,11 +30,20 @@ private val BOTTOM_NAV_ROUTES = setOf(Routes.TODAY, Routes.CLOSET, Routes.PLANNE
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private val root: RootViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            StencillaTheme {
+            // null until the saved choice is read, so the wrong theme never flashes
+            val theme = root.theme.collectAsState(initial = null).value ?: return@setContent
+            val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
+            LaunchedEffect(dark) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(bars, bars)
+            }
+            StencillaTheme(dark) {
                 val navController = rememberNavController()
                 val currentEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = currentEntry?.destination?.route
@@ -54,7 +67,7 @@ class MainActivity : ComponentActivity() {
                                         selected = currentRoute == route,
                                         onClick = {
                                             navController.navigate(route) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                popUpTo(Routes.TODAY) {
                                                     saveState = true
                                                 }
                                                 launchSingleTop = true
@@ -76,9 +89,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 ) { innerPadding ->
-                    StencillaNavGraph(
-                        navController = navController,
-                    )
+                    Box(Modifier.padding(innerPadding)) {
+                        StencillaNavGraph(navController = navController)
+                    }
                 }
             }
         }

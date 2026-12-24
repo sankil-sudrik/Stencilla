@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class WardrobeItemInput(BaseModel):
@@ -49,14 +49,25 @@ class OutfitAlternative(BaseModel):
     reason: str
 
 
+class OutfitSlot(BaseModel):
+    slot: str
+    item_id: str
+
+
 class OutfitResponse(BaseModel):
     occasion: str
+    slots: list[OutfitSlot] = []
     item_ids: list[str]
     reasoning: str | None
     shopping_suggestions: list[ShoppingSuggestion]
     avatar_description: str | None = None
     factors: list[OutfitFactor] = []
     alternatives: list[OutfitAlternative] = []
+
+
+class PictureSlot(BaseModel):
+    slot: str = Field(min_length=1, max_length=20)
+    description: str = Field(min_length=1, max_length=160)
 
 
 class ClothingTagResponse(BaseModel):

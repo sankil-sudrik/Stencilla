@@ -6,6 +6,9 @@ import com.stencilla.app.data.remote.dto.OutfitFactorDto
 import com.stencilla.app.data.repository.ContextRepository
 import com.stencilla.app.data.repository.OutfitRepository
 import com.stencilla.app.data.repository.PlannerRepository
+import com.stencilla.app.data.repository.UserRepository
+import com.stencilla.app.data.repository.OutfitLook
+import com.stencilla.app.util.ApiErrorParser
 import com.stencilla.app.data.local.db.ClothingItemDao
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -15,6 +18,8 @@ import javax.inject.Inject
 
 data class TodayUiState(
     val greeting: String = "Good morning",
+    val userName: String? = null,
+    val looks: List<OutfitLook> = emptyList(),
     val weatherTemp: Double? = null,
     val weatherCondition: String? = null,
     val calendarEvent: String? = null,
@@ -31,6 +36,7 @@ class TodayViewModel @Inject constructor(
     private val contextRepo: ContextRepository,
     private val outfitRepo: OutfitRepository,
     private val plannerRepo: PlannerRepository,
+    private val userRepo: UserRepository,
     private val clothingDao: ClothingItemDao,
 ) : ViewModel() {
 
@@ -39,6 +45,16 @@ class TodayViewModel @Inject constructor(
 
     init {
         refreshDeviceContext()
+        viewModelScope.launch {
+            userRepo.getProfile().onSuccess { p ->
+                val first = p.fullName?.trim()?.split(" ")?.firstOrNull()?.takeIf { it.isNotEmpty() }
+                    ?: p.email?.substringBefore("@")
+                _uiState.update { it.copy(userName = first) }
+            }
+        }
+        viewModelScope.launch {
+            outfitRepo.observeLooks().collect { list -> _uiState.update { it.copy(looks = list) } }
+        }
         viewModelScope.launch {
             val ctx = plannerRepo.upcomingEventContext()
             _uiState.update { it.copy(upcomingEventContext = ctx) }
@@ -84,10 +100,10 @@ class TodayViewModel @Inject constructor(
                 )
                 outfitRepo.saveOutfit(response)
                 _uiState.update {
-                    it.copy(isGenerating = false, outfitReasoning = response.reasoning, outfitFactors = response.factors)
+                    it.copy(isGenerating = false, stylistReply = null, outfitReasoning = response.reasoning, outfitFactors = response.factors)
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isGenerating = false, error = e.message) }
+                _uiState.update { it.copy(isGenerating = false, error = ApiErrorParser.messageFor(e)) }
             }
         }
     }
@@ -98,6 +114,10 @@ class TodayViewModel @Inject constructor(
             _uiState.update { it.copy(isGenerating = true, stylistReply = null) }
             try {
                 val wardrobe = clothingDao.getAll().filter { it.aiTagged }
+                if (wardrobe.isEmpty()) {
+                    _uiState.update { it.copy(isGenerating = false, stylistReply = "Add some clothes to your closet first!") }
+                    return@launch
+                }
                 val state = _uiState.value
                 val response = outfitRepo.suggestOutfit(
                     occasion = "casual",
@@ -109,11 +129,12 @@ class TodayViewModel @Inject constructor(
                     calendarEvent = state.calendarEvent,
                     preferenceSummary = null,
                 )
+                outfitRepo.saveOutfit(response)  // so the look on screen is the one the reply describes
                 _uiState.update {
                     it.copy(isGenerating = false, stylistReply = response.reasoning, outfitFactors = response.factors)
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isGenerating = false, stylistReply = "Couldn't reach the stylist. Check your connection.") }
+                _uiState.update { it.copy(isGenerating = false, stylistReply = ApiErrorParser.messageFor(e)) }
             }
         }
     }

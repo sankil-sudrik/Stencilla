@@ -6,6 +6,10 @@ import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -17,7 +21,12 @@ class PlannerRepository @Inject constructor(
     private val dao: PlannerEventDao,
     private val clothingDao: ClothingItemDao,
 ) {
+    private val pushLock = Mutex()
+
     fun observeAll(): Flow<List<PlannerEventEntity>> = dao.observeAll()
+
+    fun observePhotos(): Flow<Map<String, File>> =
+        clothingDao.observeAll().map { items -> items.associate { it.id to File(it.localImagePath) } }
 
     suspend fun getUpcoming(days: Int = 7): List<PlannerEventEntity> {
         val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
@@ -52,12 +61,18 @@ class PlannerRepository @Inject constructor(
                 isTrip = isTrip, tripEndDate = tripEndDate, synced = false,
             )
         ).toInt()
-        val local = dao.getById(localId)!!
-        return try {
+        return push(dao.getById(localId)!!)
+    }
+
+    /** Creates the event on the server unless it is already there. Locked so a retry cannot create it twice. */
+    private suspend fun push(event: PlannerEventEntity): PlannerEventEntity = pushLock.withLock {
+        val local = dao.getById(event.id) ?: return event
+        if (local.serverId != null) return local
+        try {
             val dto = api.createEvent(PlannerEventCreateDto(
-                title = title, eventDate = eventDate, eventTime = eventTime,
-                occasion = occasion, dressCode = dressCode, notes = notes,
-                isTrip = isTrip, tripEndDate = tripEndDate,
+                title = local.title, eventDate = local.eventDate, eventTime = local.eventTime,
+                occasion = local.occasion, dressCode = local.dressCode, notes = local.notes,
+                isTrip = local.isTrip, tripEndDate = local.tripEndDate,
             ))
             val synced = local.copy(serverId = dto.id, synced = true)
             dao.update(synced)
@@ -92,7 +107,7 @@ class PlannerRepository @Inject constructor(
     /** Request AI outfit suggestion for an event and persist the chosen item IDs. */
     suspend fun planOutfitForEvent(eventId: Int): OutfitForEventResponseDto? {
         val event = dao.getById(eventId) ?: return null
-        val serverId = event.serverId ?: return null
+        val serverId = event.serverId ?: push(event).serverId ?: return null   // saved while offline
         val wardrobe = clothingDao.getAll().filter { it.aiTagged }.map {
             WardrobeItemInputDto(
                 id = it.id, category = it.category, subcategory = it.subcategory,

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,13 +63,6 @@ fun ProfileScreen(
             )
         },
     ) { paddingValues ->
-        if (state.isLoading) {
-            Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            return@Scaffold
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -77,6 +71,9 @@ fun ProfileScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            if (state.isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             Text(
                 text = "Tell us about you so Stencilla can build outfits that actually suit you.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -108,14 +105,26 @@ fun ProfileScreen(
                 singleLine = true,
             )
 
+            OutlinedTextField(
+                value = state.details.weightKg.asText(),
+                onValueChange = { v -> viewModel.edit { copy(weightKg = v.asMeasure()) } },
+                label = { Text("Weight (kg, optional)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+
             ChipSelector("Gender", StyleOptions.genders, state.gender, viewModel::onGenderSelect)
             ChipSelector("Lifestyle", StyleOptions.lifestyles, state.lifestyle, viewModel::onLifestyleSelect)
             ChipSelector("Body type", StyleOptions.bodyTypes, state.bodyType, viewModel::onBodyTypeSelect)
+            ChipSelector("Top size", StyleOptions.clothingSizes, state.details.topSize, { v -> viewModel.edit { copy(topSize = v) } })
+            ChipSelector("Bottom size", StyleOptions.clothingSizes, state.details.bottomSize, { v -> viewModel.edit { copy(bottomSize = v) } })
+            Text("Chest, waist, shoe size, hair, accessories and more are in Profile.", style = MaterialTheme.typography.bodySmall)
             ChipSelector("Skin tone", StyleOptions.skinTones, state.skinTone, viewModel::onSkinToneSelect)
             ChipSelector("Style goal", StyleOptions.styleGoals, state.styleGoal, viewModel::onStyleGoalSelect)
 
             Text("Personal style", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(value = state.preferredColors, onValueChange = viewModel::onPreferredColorsChange, label = { Text("Preferred colors (e.g. navy, cream, olive)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = state.details.preferredColors.orEmpty(), onValueChange = { v -> viewModel.edit { copy(preferredColors = v) } }, label = { Text("Preferred colors (e.g. navy, cream, olive)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             ChipSelector("Preferred fit", StyleOptions.preferredFits, state.preferredFits, viewModel::onPreferredFitsSelect)
             ChipSelector("Silhouette", StyleOptions.silhouettes, state.preferredSilhouettes, viewModel::onPreferredSilhouettesSelect)
             ChipSelector("Comfort", StyleOptions.comfortPriorities, state.comfortPriority, viewModel::onComfortPrioritySelect)
@@ -130,7 +139,7 @@ fun ProfileScreen(
 
             Button(
                 onClick = viewModel::save,
-                enabled = !state.isSaving,
+                enabled = !state.isSaving && !state.isLoading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (state.isSaving) {

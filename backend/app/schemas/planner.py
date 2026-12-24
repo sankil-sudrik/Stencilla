@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from app.schemas.outfit import WardrobeItemInput
 
 
 class StyleNoteCreate(BaseModel):
@@ -65,7 +66,7 @@ class PlannerEventResponse(BaseModel):
 
 class OutfitForEventRequest(BaseModel):
     event_id: int
-    wardrobe_items: list[dict]   # WardrobeItemInput-compatible dicts
+    wardrobe_items: list[WardrobeItemInput]
 
 
 class OutfitForEventResponse(BaseModel):

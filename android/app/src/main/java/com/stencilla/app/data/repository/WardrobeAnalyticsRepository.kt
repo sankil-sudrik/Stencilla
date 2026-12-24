@@ -15,8 +15,12 @@ class WardrobeAnalyticsRepository @Inject constructor(
     private val clothingDao: ClothingItemDao,
     private val outfitDao: OutfitDao,
 ) {
-    private fun buildItems(): List<WardrobeItemInputDto> =
-        kotlinx.coroutines.runBlocking { clothingDao.getAll() }.filter { it.aiTagged }.map {
+    /** The last suggestion received since the app started. */
+    var lastSuggestion: String? = null
+        private set
+
+    private suspend fun buildItems(): List<WardrobeItemInputDto> =
+        clothingDao.getAll().filter { it.aiTagged }.map {
             WardrobeItemInputDto(
                 id = it.id, category = it.category, subcategory = it.subcategory,
                 colorPrimary = it.colorPrimary, colorSecondary = it.colorSecondary,
@@ -47,7 +51,7 @@ class WardrobeAnalyticsRepository @Inject constructor(
                 outfitCount = outfitCount,
                 totalItems = items.size,
             )
-        )
+        ).also { lastSuggestion = it.aiSuggestion }
     }
 
     suspend fun search(query: String): List<String> {

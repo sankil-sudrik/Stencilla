@@ -7,6 +7,7 @@ import com.stencilla.app.data.repository.PlannerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.YearMonth
 import javax.inject.Inject
 
@@ -15,6 +16,8 @@ data class PlannerUiState(
     val selectedDate: String? = null,
     val calendarEvents: List<PlannerEventEntity> = emptyList(),
     val upcomingEvents: List<PlannerEventEntity> = emptyList(),
+    /** Clothing photos by item id. */
+    val photos: Map<String, File> = emptyMap(),
     val isLoading: Boolean = false,
     val outfitPlanningEventId: Int? = null,
     val snackMessage: String? = null,
@@ -36,11 +39,15 @@ class PlannerViewModel @Inject constructor(
                 loadCalendar()
             }
         }
+        viewModelScope.launch { repo.observePhotos().collect { photos -> _uiState.update { it.copy(photos = photos) } } }
         viewModelScope.launch { repo.sync() }
     }
 
     fun selectDate(dateStr: String) {
-        _uiState.update { it.copy(selectedDate = dateStr) }
+        val ym = runCatching { YearMonth.from(java.time.LocalDate.parse(dateStr)) }.getOrNull()
+        val monthChanged = ym != null && ym != _uiState.value.selectedMonth
+        _uiState.update { it.copy(selectedDate = dateStr, selectedMonth = ym ?: it.selectedMonth) }
+        if (monthChanged) loadCalendar()
     }
 
     fun nextMonth() {

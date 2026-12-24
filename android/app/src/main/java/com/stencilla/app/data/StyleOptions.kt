@@ -2,6 +2,13 @@ package com.stencilla.app.data
 
 import com.stencilla.app.ui.components.ChipOption
 
+/** Options whose stored value is the label in lower case with underscores. */
+private fun options(vararg labels: String) =
+    labels.map { ChipOption(it.lowercase().replace(" / ", "_").replace(' ', '_'), it) }
+
+/** Options stored as plain words, the way the comma-separated colour fields already are. */
+private fun words(vararg labels: String) = labels.map { ChipOption(it.lowercase(), it) }
+
 object StyleOptions {
 
     val genders = listOf(
@@ -17,6 +24,10 @@ object StyleOptions {
         ChipOption("business_owner", "Business owner"),
         ChipOption("creative_freelance", "Creative / freelance"),
         ChipOption("general_casual", "General / casual"),
+        ChipOption("work_from_home", "Work from home"),
+        ChipOption("active_outdoor", "Active / outdoor"),
+        ChipOption("parent_home", "Parent / home"),
+        ChipOption("frequent_traveller", "Frequent traveller"),
     )
 
     val bodyTypes = listOf(
@@ -25,6 +36,10 @@ object StyleOptions {
         ChipOption("average", "Average"),
         ChipOption("broad", "Broad"),
         ChipOption("plus_size", "Plus size"),
+        ChipOption("curvy", "Curvy"),
+        ChipOption("petite", "Petite"),
+        ChipOption("tall", "Tall"),
+        ChipOption("muscular", "Muscular"),
     )
 
     val skinTones = listOf(
@@ -42,12 +57,45 @@ object StyleOptions {
         ChipOption("elevated_casual", "Elevated casual"),
         ChipOption("streetwear", "Streetwear"),
         ChipOption("classic_formal", "Classic formal"),
+        ChipOption("sporty", "Sporty"),
+        ChipOption("bohemian", "Bohemian"),
+        ChipOption("vintage", "Vintage"),
+        ChipOption("preppy", "Preppy"),
+        ChipOption("romantic", "Romantic"),
+        ChipOption("edgy", "Edgy"),
+        ChipOption("traditional", "Traditional / ethnic"),
+        ChipOption("indo_western", "Indo-western"),
     )
     val preferredFits = listOf(ChipOption("slim", "Slim"), ChipOption("regular", "Regular"), ChipOption("relaxed", "Relaxed"), ChipOption("oversized", "Oversized"), ChipOption("tailored", "Tailored"))
     val silhouettes = listOf(ChipOption("structured", "Structured"), ChipOption("straight", "Straight"), ChipOption("flowing", "Flowing"), ChipOption("layered", "Layered"), ChipOption("minimal", "Minimal"))
     val comfortPriorities = listOf(ChipOption("low", "Style first"), ChipOption("balanced", "Balanced"), ChipOption("high", "Comfort first"))
     val formalityPreferences = listOf(ChipOption("casual", "Casual"), ChipOption("smart_casual", "Smart casual"), ChipOption("polished", "Polished"), ChipOption("formal", "Formal"))
     val modestyPreferences = listOf(ChipOption("open", "More open"), ChipOption("balanced", "Balanced"), ChipOption("covered", "More covered"))
+
+    // Body & fit
+    val bodyShapes = options("Rectangle", "Triangle", "Inverted triangle", "Hourglass", "Oval", "Trapezoid")
+    val clothingSizes = listOf("XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL").map { ChipOption(it, it) }
+
+    // Appearance
+    val undertones = options("Cool", "Neutral", "Warm", "Not sure")
+    val hairColors = options("Black", "Dark brown", "Light brown", "Blonde", "Red", "Grey", "White", "Coloured")
+    val hairLengths = options("Shaved / bald", "Short", "Medium", "Long")
+
+    // Preferences
+    val metals = options("Gold", "Silver", "Rose gold", "Mixed", "None")
+    val accessories = options("Watch", "Ring", "Necklace", "Earrings", "Bracelet", "Belt", "Sunglasses", "Glasses", "Hat / cap", "Scarf", "Tie", "Bag")
+    val colors = words("Black", "White", "Grey", "Navy", "Blue", "Green", "Olive", "Brown", "Beige", "Cream", "Red", "Maroon", "Pink", "Purple", "Orange", "Yellow", "Gold", "Silver")
+    val patterns = options("Solid", "Striped", "Checked", "Floral", "Printed", "Polka dot", "Graphic", "Embroidered", "Textured")
+    val materials = options("Cotton", "Linen", "Denim", "Wool", "Silk", "Leather", "Polyester", "Rayon", "Knit", "Fleece", "Suede", "Metal")
+    val usualOccasions = options("Office", "Campus", "Meetings", "Parties", "Dates", "Weddings", "Festivals", "Gym", "Travel", "Errands", "At home")
+    val climates = options("Hot and dry", "Hot and humid", "Mild", "Cold", "Four seasons")
+    val budgets = options("Budget", "Mid-range", "Premium", "Luxury")
+
+    // Clothing items: same values the AI tagger is told to use (see tag_clothing_item in groq_service.py)
+    val itemCategories = options("Top", "Bottom", "Dress", "Outerwear", "Shoes", "Bag", "Watch", "Jewelry", "Belt", "Eyewear", "Headwear", "Scarf", "Accessory")
+    val itemFits = options("Slim", "Fitted", "Regular", "Relaxed", "Loose", "Oversized")
+    val itemFormalities = options("Casual", "Smart casual", "Business casual", "Formal", "Athletic", "Loungewear")
+    val itemSeasons = options("All season", "Spring", "Summer", "Autumn", "Winter")
 
     val occasions = listOf(
         ChipOption("casual", "Casual"),

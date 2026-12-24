@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 data class OutfitUiState(
@@ -36,6 +37,9 @@ data class OutfitUiState(
     val feedbackRating: Int? = null,
     val feedbackReason: String = "",
     val feedbackSaved: Boolean = false,
+    val picture: File? = null,
+    val isDrawing: Boolean = false,
+    val pictureError: String? = null,
 )
 
 @HiltViewModel
@@ -125,10 +129,26 @@ class OutfitViewModel @Inject constructor(
                         feedbackRating = null,
                         feedbackReason = "",
                         feedbackSaved = false,
+                        picture = null,
+                        isDrawing = false,
+                        pictureError = null,
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isGenerating = false, errorMessage = ApiErrorParser.messageFor(e)) }
+            }
+        }
+    }
+
+    fun drawFullLook() {
+        val outfitId = _uiState.value.latestOutfitId ?: return
+        if (_uiState.value.isDrawing) return
+        _uiState.update { it.copy(isDrawing = true, pictureError = null) }
+        viewModelScope.launch {
+            val picture = runCatching { outfitRepository.createPicture(outfitId) }
+            _uiState.update {
+                if (it.latestOutfitId != outfitId) it  // a newer outfit is on screen by now
+                else it.copy(isDrawing = false, picture = picture.getOrNull(), pictureError = picture.exceptionOrNull()?.let(ApiErrorParser::messageFor))
             }
         }
     }

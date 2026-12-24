@@ -1,4 +1,8 @@
-"""Central Groq AI service — all LLM/vision calls go through here."""
+"""Central Groq AI service — all LLM/vision calls go through here.
+
+The token limits leave room for reasoning tokens, and reasoning_effort must be a value the
+configured model accepts, so check both when changing GROQ_TEXT_MODEL or GROQ_VISION_MODEL.
+"""
 import base64
 import json
 import re
@@ -41,6 +45,8 @@ def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> d
         "with these keys: category, subcategory, color_primary, color_secondary, pattern, formality, season, "
         "material, fit, needs_clarification (bool), clarification_question (or null), ai_image_description "
         "(short plain-language description of the item on a neutral background for display cards). "
+        "category must be one of: top, bottom, dress, outerwear, shoes, bag, watch, jewelry, belt, eyewear, headwear, "
+        "scarf, accessory; put the specific type (e.g. t-shirt, jeans, saree, sneakers, ring) in subcategory. "
         "formality must be one of: casual, smart_casual, business_casual, formal, athletic, loungewear. "
         "season must be one of: spring, summer, autumn, winter, all_season. "
         "fit must be one of: slim, regular, oversized, loose, fitted, relaxed."
@@ -52,7 +58,8 @@ def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> d
                 {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
                 {"type": "text", "text": prompt},
             ]}],
-            max_tokens=512,
+            max_completion_tokens=1024,
+            reasoning_effort="none",
             temperature=0.1,
         )
         return _extract_json(resp.choices[0].message.content or "")
@@ -60,6 +67,31 @@ def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> d
         raise
     except Exception as exc:
         raise AIServiceError(str(exc)) from exc
+
+
+# Doubles as the category list used when tagging photos, so an item's category is also its slot.
+# Ordered by how much each piece matters in the outfit picture.
+OUTFIT_SLOTS = ("dress", "top", "bottom", "outerwear", "shoes", "bag", "watch", "jewelry", "belt", "eyewear",
+                "headwear", "scarf", "accessory")
+
+
+def _strict(properties: dict) -> dict:
+    """Object schema in the form strict mode needs: every key required, nothing extra."""
+    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+
+_TEXT = {"type": "string"}
+_IDS = {"type": "array", "items": _TEXT}
+_OUTFIT_FORMAT = {"type": "json_schema", "json_schema": {"name": "outfit", "strict": True, "schema": _strict({
+    "slots": {"type": "array", "items": _strict({
+        "slot": {"type": "string", "enum": list(OUTFIT_SLOTS)}, "item_id": _TEXT,
+    })},
+    "reasoning": _TEXT,
+    "shopping_suggestions": {"type": "array", "items": _strict({"item": _TEXT, "reason": _TEXT})},
+    "avatar_description": _TEXT,
+    "factors": {"type": "array", "items": _strict({"label": _TEXT, "score": {"type": "integer"}, "explanation": _TEXT})},
+    "alternatives": {"type": "array", "items": _strict({"item_ids": _IDS, "label": _TEXT, "reason": _TEXT})},
+})}}
 
 
 def generate_outfit(
@@ -101,7 +133,7 @@ WARDROBE (each item has an id and tags):
 {wardrobe_json}
 
 Return ONLY valid JSON with keys:
-- item_ids: list of chosen item IDs (strings)
+- slots: the outfit as a list of {{slot, item_id}}, at most one item per slot, using only ids from the wardrobe. Use either a dress or a top with a bottom. Add shoes, outerwear, watch, bag and other accessories only when the wardrobe has one that suits the outfit
 - reasoning: short explanation (1-2 sentences) of why this outfit works
 - shopping_suggestions: list of {{item, reason}} for any gaps (max 3, empty list if wardrobe is complete)
 - avatar_description: short text like "Wearing a cream linen blazer over a white tee, dark slim trousers and white sneakers" — describe the full look naturally
@@ -114,8 +146,10 @@ Only pick items where availability is "available" and laundry_state is "clean" u
         resp = _groq().chat.completions.create(
             model=settings.GROQ_TEXT_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=1024,
+            max_completion_tokens=4096,
+            reasoning_effort="low",
             temperature=0.3,
+            response_format=_OUTFIT_FORMAT,
         )
         return _extract_json(resp.choices[0].message.content or "")
     except AIServiceError:
@@ -139,7 +173,8 @@ def verify_outfit(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
                 {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
                 {"type": "text", "text": prompt},
             ]}],
-            max_tokens=512,
+            max_completion_tokens=1024,
+            reasoning_effort="none",
             temperature=0.2,
         )
         return _extract_json(resp.choices[0].message.content or "")
@@ -167,7 +202,8 @@ def generate_ai_wardrobe_suggestion(items: list[dict], style_goal: str | None, p
         resp = _groq().chat.completions.create(
             model=settings.GROQ_TEXT_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=60,
+            max_completion_tokens=1024,
+            reasoning_effort="low",
             temperature=0.5,
         )
         return (resp.choices[0].message.content or "Build a capsule wardrobe with 3-4 neutral base pieces.").strip()
@@ -197,7 +233,8 @@ def generate_outfit_for_event(
         resp = _groq().chat.completions.create(
             model=settings.GROQ_TEXT_MODEL,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=400,
+            max_completion_tokens=2048,
+            reasoning_effort="low",
             temperature=0.3,
         )
         return _extract_json(resp.choices[0].message.content or "")

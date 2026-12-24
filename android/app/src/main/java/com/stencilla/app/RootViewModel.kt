@@ -1,11 +1,23 @@
 package com.stencilla.app
 
 import androidx.lifecycle.ViewModel
+import com.stencilla.app.data.repository.AuthRepository
+import com.stencilla.app.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
 @HiltViewModel
-class RootViewModel @Inject constructor() : ViewModel() {
-    val isLoggedIn = flowOf(true)
+class RootViewModel @Inject constructor(
+    authRepository: AuthRepository,
+    settingsRepository: SettingsRepository,
+) : ViewModel() {
+    val theme: Flow<String> = settingsRepository.themeFlow
+
+    // true when a token is stored; emits once from DataStore (null-safe)
+    val isLoggedIn: Flow<Boolean> = authRepository.tokenFlow
+        .map { !it.isNullOrBlank() }
+        .distinctUntilChanged()
 }

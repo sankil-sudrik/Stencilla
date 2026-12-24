@@ -3,6 +3,8 @@ package com.stencilla.app.data.remote
 import com.stencilla.app.data.remote.dto.*
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
@@ -14,12 +16,18 @@ interface ApiService {
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): TokenResponse
 
+    @POST("auth/change-password")
+    suspend fun changePassword(@Body request: PasswordChangeRequest): TokenResponse
+
+    @POST("auth/delete-account")
+    suspend fun deleteAccount(@Body request: PasswordConfirmRequest): Response<Unit>
+
     // ─── Profile ─────────────────────────────────────────────────────────────
     @GET("users/me")
-    suspend fun getProfile(): ProfileResponse
+    suspend fun getProfile(): ProfileDto
 
     @PUT("users/me")
-    suspend fun updateProfile(@Body request: ProfileUpdateRequest): ProfileResponse
+    suspend fun updateProfile(@Body request: ProfileDto): ProfileDto
 
     // ─── Settings ────────────────────────────────────────────────────────────
     @GET("settings")
@@ -73,6 +81,11 @@ interface ApiService {
     ): ForecastResponse
 
     // ─── Verifier ────────────────────────────────────────────────────────────
+    /** [slots] is a JSON list of [PictureSlotDto]; the photos show the first pieces in that list. */
+    @Multipart
+    @POST("outfits/image")
+    suspend fun createOutfitPicture(@Part("slots") slots: RequestBody, @Part images: List<MultipartBody.Part>): ResponseBody
+
     @Multipart
     @POST("verifier/analyze")
     suspend fun analyzeOutfit(

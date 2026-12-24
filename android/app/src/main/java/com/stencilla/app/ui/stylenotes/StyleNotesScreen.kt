@@ -53,7 +53,7 @@ fun StyleNotesScreen(
             FloatingActionButton(
                 onClick = { showAddSheet = true },
                 containerColor = StencillaTerracotta,
-                contentColor = StencillaCardWhite,
+                contentColor = OnBrand,
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Icon(Icons.Outlined.Edit, contentDescription = "New Note")
@@ -246,7 +246,7 @@ private fun NoteEditorSheet(
                     onClick = { if (title.isNotBlank()) onSave(title, body.takeIf { it.isNotBlank() }, tags.takeIf { it.isNotBlank() }) },
                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = StencillaTerracotta),
-                ) { Text("Save", color = StencillaCardWhite) }
+                ) { Text("Save", color = OnBrand) }
             }
         }
     }

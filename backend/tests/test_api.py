@@ -1,0 +1,231 @@
+"""Run from backend/: pip install -r requirements.txt pytest && python -m pytest tests"""
+import base64
+import json
+import os
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+
+# Work in a temp dir so the tests never see the real .env or stencilla_dev.db.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.chdir(tempfile.mkdtemp())
+for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"):
+    os.environ.pop(key, None)
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import inspect, text  # noqa: E402
+
+from app.api.routes import outfits, planner, wardrobe  # noqa: E402
+from app.core.config import Settings, settings  # noqa: E402
+from app.db.session import engine  # noqa: E402
+from app.main import _ensure_columns, app  # noqa: E402
+from app.models.user import User  # noqa: E402
+from app.services import image_service  # noqa: E402
+
+SHIRT = {"id": "a", "category": "top"}
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
+
+
+@pytest.fixture
+def auth(client):
+    creds = {"email": f"{uuid.uuid4().hex}@example.com", "password": "correct-horse"}
+    assert client.post("/auth/register", json=creds).status_code == 200
+    token = client.post("/auth/login", json=creds).json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health(client):
+    assert client.get("/health").status_code == 200
+
+
+def test_auth_rejects_bad_credentials(client, auth):
+    assert client.get("/users/me", headers={"Authorization": "Bearer nope"}).status_code == 401
+    email = client.get("/users/me", headers=auth).json()["email"]
+    assert client.post("/auth/login", json={"email": email, "password": "wrong"}).status_code == 401
+    assert client.post("/auth/register", json={"email": email, "password": "correct-horse"}).status_code == 400
+
+
+def test_register_rejects_short_password(client):
+    assert client.post("/auth/register", json={"email": "s@example.com", "password": "123"}).status_code == 422
+
+
+def test_profile_and_settings_round_trip(client, auth):
+    assert client.put("/users/me", json={"full_name": "Test", "age": 30}, headers=auth).json()["age"] == 30
+    assert client.put("/settings", json={"notification_tips": False}, headers=auth).json()["notification_tips"] is False
+
+
+def test_body_details_are_saved_checked_and_clearable(client, auth):
+    saved = client.put("/users/me", json={"weight_kg": 70, "top_size": "M"}, headers=auth).json()
+    assert (saved["weight_kg"], saved["top_size"]) == (70, "M")
+    assert client.put("/users/me", json={"weight_kg": 5}, headers=auth).status_code == 422
+    cleared = client.put("/users/me", json={"weight_kg": 0, "top_size": ""}, headers=auth).json()
+    assert (cleared["weight_kg"], cleared["top_size"]) == (None, None)
+
+
+def test_every_profile_column_is_added_to_an_existing_database(client):
+    # Databases created before a column existed only get it through _ensure_columns().
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users DROP COLUMN weight_kg"))
+        conn.execute(text("ALTER TABLE users DROP COLUMN favorite_brands"))
+    _ensure_columns()
+    names = {c["name"] for c in inspect(engine).get_columns("users")}
+    assert set(User.__table__.columns.keys()) <= names
+
+
+def test_records_are_private_to_their_owner(client, auth):
+    note = client.post("/stylenotes", json={"title": "Mine"}, headers=auth).json()
+    event = client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth).json()
+    other = {"email": f"{uuid.uuid4().hex}@example.com", "password": "correct-horse"}
+    other_auth = {"Authorization": "Bearer " + client.post("/auth/register", json=other).json()["access_token"]}
+    assert client.get("/stylenotes", headers=other_auth).json() == []
+    assert client.delete(f"/stylenotes/{note['id']}", headers=other_auth).status_code == 404
+    assert client.delete(f"/planner/events/{event['id']}", headers=other_auth).status_code == 404
+
+
+def test_invalid_data_is_a_client_error(client, auth):
+    note = client.post("/stylenotes", json={"title": "Mine"}, headers=auth).json()
+    assert client.put(f"/stylenotes/{note['id']}", json={"title": None}, headers=auth).status_code == 422
+
+
+def test_outfit_handles_nulls_from_the_model(client, auth, monkeypatch):
+    reply = {"slots": [{"slot": "top", "item_id": "a"}, {"slot": "shoes", "item_id": "ghost"}],
+             "factors": None, "alternatives": None, "shopping_suggestions": None}
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: reply)
+    r = client.post("/outfits/suggest", json={"occasion": "work", "wardrobe_items": [SHIRT]}, headers=auth)
+    assert r.status_code == 200 and r.json()["item_ids"] == ["a"]
+
+
+def test_malformed_model_reply_is_a_502(client, auth, monkeypatch):
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"id": "a"}]})
+    r = client.post("/outfits/suggest", json={"occasion": "work", "wardrobe_items": [SHIRT]}, headers=auth)
+    assert r.status_code == 502
+    monkeypatch.setattr(wardrobe, "tag_clothing_item", lambda *_, **__: {"category": ["top"]})
+    r = client.post("/wardrobe/tag", files={"image": ("a.jpg", b"\xff\xd8\xff", "image/jpeg")}, headers=auth)
+    assert r.status_code == 502
+
+
+def test_event_outfit(client, auth, monkeypatch):
+    event = client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth).json()
+    url = f"/planner/events/{event['id']}/outfit"
+    assert client.post(url, json={"event_id": event["id"], "wardrobe_items": [{"category": "top"}]}, headers=auth).status_code == 422
+    monkeypatch.setattr(planner, "generate_outfit_for_event", lambda **_: {"item_ids": None})
+    assert client.post(url, json={"event_id": event["id"], "wardrobe_items": [SHIRT]}, headers=auth).json()["item_ids"] == []
+
+
+def test_hosted_service_refuses_insecure_defaults():
+    with pytest.raises(ValueError):
+        Settings(RENDER=True)
+    with pytest.raises(ValueError):
+        Settings(RENDER=True, JWT_SECRET="x" * 32)
+    Settings(RENDER=True, JWT_SECRET="x" * 32, DATABASE_URL="postgresql://u:p@h/db")
+
+
+def _slots(client, auth, monkeypatch, items, picked, **extra):
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"slot": s, "item_id": i} for s, i in picked]})
+    r = client.post("/outfits/suggest", json={"occasion": "work", "wardrobe_items": items, **extra}, headers=auth)
+    body = r.json()
+    assert body["item_ids"] == [s["item_id"] for s in body["slots"]]
+    return {s["slot"]: s["item_id"] for s in body["slots"]}
+
+
+def test_outfit_slots_are_consistent(client, auth, monkeypatch):
+    items = [{"id": "d", "category": "Dress"}, {"id": "t", "category": "top"}, {"id": "t2", "category": "top"},
+             {"id": "b", "category": "bottom"}, {"id": "w", "category": "watch"}, {"id": "x", "category": "old label"}]
+    # The item's own category wins over the model's label, and each slot holds one item.
+    assert _slots(client, auth, monkeypatch, items, [("shoes", "w"), ("top", "t"), ("top", "t2"), ("bag", "x")]) == {
+        "top": "t", "bag": "x", "watch": "w"}
+    # A dress is never mixed with a top or bottom, and the item the user asked for always stays.
+    assert _slots(client, auth, monkeypatch, items, [("dress", "d"), ("bottom", "b")]) == {"dress": "d"}
+    assert _slots(client, auth, monkeypatch, items, [("dress", "d"), ("watch", "w")], anchor_item_id="t") == {"top": "t", "watch": "w"}
+
+
+JPEG = b"\xff\xd8\xffphoto"
+LOOK = {"slots": json.dumps([{"slot": "top", "description": "white shirt"}, {"slot": "shoes", "description": "black boots"}])}
+
+
+def test_outfit_picture(client, auth, monkeypatch):
+    photo = [("images", ("a.jpg", JPEG, "image/jpeg"))]
+    assert client.post("/outfits/image", data=LOOK, files=photo).status_code == 403  # signed in only
+    assert client.post("/outfits/image", data=LOOK, headers=auth).status_code == 503  # not configured
+    monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acc")
+    monkeypatch.setattr(settings, "CLOUDFLARE_API_TOKEN", "tok")
+    real_post, sent = httpx.post, {}
+
+    def cloudflare(status, body):
+        def handler(request):
+            sent.update(url=str(request.url), body=request.read())
+            return httpx.Response(status, json=body)
+
+        def post(url, **kw):
+            with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+                return c.post(url, **kw)
+        monkeypatch.setattr(image_service.httpx, "post", post)
+
+    cloudflare(200, {"success": True, "result": {"image": base64.b64encode(JPEG).decode()}})
+    r = client.post("/outfits/image", data=LOOK, files=photo, headers=auth)
+    assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
+    assert "/accounts/acc/ai/run/" in sent["url"] and b"input_image_0" in sent["body"]
+    assert b"white shirt (exactly as shown in reference image 0)" in sent["body"] and b"shoes: black boots\n" in sent["body"]
+
+    cloudflare(429, {"errors": [{"message": "you have used up your daily free allocation of 10,000 neurons"}]})
+    assert client.post("/outfits/image", data=LOOK, files=photo, headers=auth).status_code == 429
+    cloudflare(200, {"result": {}})
+    assert client.post("/outfits/image", data=LOOK, headers=auth).status_code == 502
+    monkeypatch.setattr(image_service.httpx, "post", real_post)
+
+
+def test_outfit_picture_rejects_bad_uploads(client, auth):
+    def status(files, data=LOOK):
+        return client.post("/outfits/image", data=data, files=files, headers=auth).status_code
+    assert status([("images", ("a.jpg", b"not a photo", "image/jpeg"))]) == 415
+    assert status([("images", ("a.jpg", JPEG + b"0" * 1024 * 1024, "image/jpeg"))]) == 413
+    assert status([("images", ("a.jpg", JPEG, "image/jpeg"))] * 3) == 400
+    assert status([], {"slots": "[]"}) == 422
+
+
+def _account(client):
+    creds = {"email": f"{uuid.uuid4().hex}@example.com", "password": "correct-horse"}
+    return creds, {"Authorization": "Bearer " + client.post("/auth/register", json=creds).json()["access_token"]}
+
+
+def test_changing_the_password_signs_out_other_devices(client):
+    creds, old = _account(client)
+    change = {"current_password": "wrong", "new_password": "battery-staple"}
+    assert client.post("/auth/change-password", json=change, headers=old).status_code == 403
+    change["current_password"] = creds["password"]
+    new = {"Authorization": "Bearer " + client.post("/auth/change-password", json=change, headers=old).json()["access_token"]}
+    assert client.get("/users/me", headers=old).status_code == 401
+    assert client.get("/users/me", headers=new).status_code == 200
+    assert client.post("/auth/login", json=creds).status_code == 401
+
+
+def test_deleting_the_account_removes_its_data(client):
+    creds, auth = _account(client)
+    client.post("/stylenotes", json={"title": "Mine"}, headers=auth)
+    client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth)
+    with engine.connect() as conn:
+        uid = conn.execute(text("SELECT id FROM users WHERE email = :e"), {"e": creds["email"]}).scalar_one()
+    assert client.post("/auth/delete-account", json={"password": "wrong"}, headers=auth).status_code == 403
+    assert client.post("/auth/delete-account", json={"password": creds["password"]}, headers=auth).status_code == 204
+    assert client.get("/users/me", headers=auth).status_code == 401
+    with engine.connect() as conn:
+        for table in ("style_notes", "planner_events"):
+            assert conn.execute(text(f"SELECT count(*) FROM {table} WHERE user_id = :u"), {"u": uid}).scalar() == 0
+    client.post("/auth/register", json=creds)
+    assert client.get("/users/me", headers=auth).status_code == 401  # an old token never opens a new account
+
+
+def test_repeated_wrong_passwords_are_blocked(client):
+    creds, _ = _account(client)
+    for _ in range(10):
+        assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401
+    assert client.post("/auth/login", json=creds).status_code == 429

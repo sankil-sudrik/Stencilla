@@ -1,0 +1,23 @@
+package com.stencilla.app.ui.closet
+
+/** Static design images shown while the closet is empty (slots: grid 1-9, recent 1-4). */
+object ClosetPlaceholders {
+    val GRID = listOf(
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBZio4yCOo7aYafefuEFDXJD0CGg9yJ_pAjxmsbnb9R3I3r8UqNpJYGLIJ3SKRUAoOHCsPHevSdSmScrL8JPLLHe0YvHLJaK0KDh2FPPGdjLTJ84C9FSLNLHIOQb3Kf0x0jMnfC58c48JxwVJ-7mqoG_ProBIL4PTKIqThZXd91qKxYvjh2Q1YerxSlp7j4n1sIx_k99gzBgJVCB06GqqGQ_Nr4I1qAAlDu-ME_KvYtWzHtX4RiydtK",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuDc2zwAM6H8ZMNJEKOEqVhasENtwpBKxinTTJ-iRdZUezcN5wg-lny8QJdYJUZmlvgH8LPdR1PeoYFEX0pNg8atKtygnlW_gddpxkVJn3xbggKTbAfiBHrAfCxl3a--b4OFZc4FjNaEU8JPC1WpmCx3MAfLk3slWPB7XVlpqqKY05YwauJE_eQofBC6xJ8ee36GsUtJULSKWzTA8SULMcMppy-45gWcSXzYd3GFjS_ZvX9BZAXo7ki3",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuDMBXFcDBQMllD2ta4WxqdsLkqSkq_3XK8677M_nfYzYq4RjtGWQkgFbiUdrJDi0STyisyTI3hTAwpiu_OmFEggYl6SlVdYRg8Hu8S_vZnTR8t3LrojPUAqbElmYSHSpG_osUVEunRs0ZgzuA0S_rp17K-dTZ-Ot-pPlbjou5DhScjTNU1dH0qc9wFzqK-1hL-jXbGmkUwL79KFNCeAMKIZgpD9S8KY663P4ensWDBcvlq9DJ2iYkaj",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuAaFSycyCY2gZqj8rbPUwVSb_JvApmSrTHlyHI8kKFptmnsVdp7NvmccnnR73kRg7aMuY9_fZxXqyX9ya-lf9Y5Qq5nL64UdP5DyHZOLz6jINdWWXDyb0Qy78G5mCjU_kUMZncqnUB-KVnVoIqK35Zyk-QxQ-I0uSp5k4X0UsthL4sdUPlIne_quJ1XpKd3MO0V9aDwoAMPrQLVCLfcXQwC37CEGlfOTqQV3dF9WIy5M1eESrO_yJze",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuCJWyK2Egn0RahOhXrmNrvZlqJ1_OMN2eX28Qxbkd8Q6dFZucacNNgDEezZGAeqlG47UHzmbRqvLcLhcRVgGAu-q0amFR4sIspJ8O9tiDMuaJm93uW9aJMEwaRsJBRC-okxFQGgROdZRgBL3ohTch0IhQ3SbxEw8GeyjShOBAhWcrsSeeGC8v6QVzKlzCj6Pgu2d1o0yzQeqZAjJBHgSlZe3Nhqv-b5_MZ15BjB6dohrNUY9ZxlgR6o",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuB_e3ruLdrK5LGcDOnf9waCHZlVtq7hsgkdHagCXYviDseyL_IcQ0AqW2qbnjf-SmO_UWxl91v-y5gT08aeru11ls6O-04wJGz-gBK91tcq6YSwzSqRGF23pgdTsAyI6d6ILsIXM6MZcmk6WvP2jf4VwRgZpmxNjC5Y4GMDZKSQgONQf4huV_jwhC1wQSAomptGd_EupU2Rbr1Gpqy0niWp1cxAn_MojDuYd1Pimkyc9VMv56I4pB8e",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuCdkFsSE8yPJ0GkIcFaRoin890kbgHw9XVMQaQTCfch2rDRGJ6HAnnCEcgaX8KrWhnBbEEB5PKozH6o9UDOPRAfmqiYaO6rJvyDSU5L9nXULXr8ezWgUGiA7Ew3NYNTQBWkWu6mPD4tKSmgTsSHnqVVjQg5nSxYEwLTMhQGlYTCc9X17EmnRk5-0KK5XXiUkqS0GeKaIsyc9vFW4O8qHHnzIeg9hfzQpWK9mcJ8rtbSXlIrThdryzBg",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuDnRDtcCE_js_i3d-9MuDyEIgZcouatEKTIjUYTDOxhGt9LCMWiOwPQm0CTaCu5b8oiTpaNQSwcBq4gCsl5t9nPiA6dHVb8rUmDXzzHBIoQZ_G6QoyX9lbdavJFlI6K_CTXLMIPZGVnovgh3Uk1RJuTuS1aLHayxe0Jquob4ZB8eNWZ77un2Hf4Xhw8B9D-Dh1iqXKn5YIM-SybfVK9wW2WS6ec6PhDU66C-QO5fyuUm0RJcsMu1HND",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBIB-ebHW3tUfXD70arsvGCDNFgGcD3gr0uyMg0bDLXDD88Y471GAgr_jaKFa4zkjVdrZFyESiKQk6w1mVf5XQ2SNOfeiJ3R29RASsxKSG-DDyE6gPgRZhV_GuX-Kgk9utntRRj_-uQ6O41n-IQ31Hoo_BDuAO2ixF1C3XbLAJaoMmo_--IxPPaIZuM_4pX9DUhwp6xgta825uzAx1zQisKz_6lQBcqgWW4wbHIyTGfcGVkxGdvuYPG"
+    )
+    val RECENT = listOf(
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBBoncBGVIlkSbb42Q4y06n0bX7gyCEi3NkYoqYcXoaZQAeiE1WgLzix22Vw3b3aWFDpg5oKqrhWqdK4UrxpW3Sa2srQ4rPO9ADKPHegkwpcjIgBfM6mbzGH3rmWEwkZIZLuMvh_Wf1PdcnC9KNKbRnAhNUWPVWSNUpbp-1NucuNcb49NHFiFYZGCH1yxd3dQbNnFrWPLWmJ-HwnBWtTu2tben5YjdEaaQfQKgPVsuBiXNX24_hXsqi",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuDm_LDjBfh67Tc8M9KeX4E5TcatphoFmcD1ZHtfy0QzWJeGN9a5xp1S1-SHyAYboIJ-JZx2x5ioBHkMF7YgBk9jM3bGr-781k7ba4zDEo1SApTeYmHnDL1U7HYqnXCXzbf-fht9m1dPVsHehirhm9q6bQ4w2WfmsAjxOWKGJNAvrHHqs2ch0seA8HyDHH6x_3GS2O1O_07pOKNL293zR82Et3kTaz3v-vq2KpjDH3SCKdmmqbpjQkbM",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuC29eqW0qRsPWDiWPbLxInayOIH2UlLJOd0PjS2n81zB2TPw4rmcahfx90BHDdAxbOl6ubdsRjANcaKXzNslqUlGzxBBsPM_0aEGVYN2tX3SQ2HyE5pxRGOrb6s7_KbflhVlSzY4bsNnuAcoz0Q1E_8o5ib1EY0opb4UjA8Nh1BgBTQ0R9J9k22ny0OefmXQK9o0V7tguh6pvQqOFaDiqflv6QcvLqMFwPa__tO-7bYqHCTFGfXwlHV",
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBFPeWhAwSncxckqXcyXeUkshh7F53fItRksHhJiSTORQgVxICZ3cVRgERQlieEL8VOUp5PnG_E_q0cYGOrkjll-XtdxhjKvgv6mXLLOFobDRF74KeKRFVfKNv_W7KOfuPlXOhyHmpbfY1WoKJRMbu2s7msEqAxUGqmAzMvbQXJPQH_r7aWWkTnD9t_QXuvDQXgZFY9-N-A4YJ2JohXBOdeEE8y7RQ7gYjP16tPgllH8iRoZaH92tD9"
+    )
+    val FILTERS = listOf("All", "Tops", "Bottoms", "Dresses", "Outers", "Shoes", "Bags", "Accessories")
+}

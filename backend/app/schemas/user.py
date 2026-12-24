@@ -1,14 +1,23 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class UserRegister(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=8)
     full_name: str | None = None
 
 
 class UserLogin(BaseModel):
     email: EmailStr
+    password: str
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+class PasswordConfirm(BaseModel):
     password: str
 
 
@@ -34,6 +43,34 @@ class ProfileUpdate(BaseModel):
     modesty_preference: str | None = None
     style_inspirations: str | None = None
     confidence_signals: str | None = None
+    weight_kg: int | None = Field(default=None, ge=20, le=350)
+    chest_cm: int | None = Field(default=None, ge=40, le=200)
+    waist_cm: int | None = Field(default=None, ge=40, le=200)
+    hips_cm: int | None = Field(default=None, ge=40, le=200)
+    shoulder_cm: int | None = Field(default=None, ge=20, le=80)
+    inseam_cm: int | None = Field(default=None, ge=30, le=120)
+    body_shape: str | None = Field(default=None, max_length=40)
+    top_size: str | None = Field(default=None, max_length=20)
+    bottom_size: str | None = Field(default=None, max_length=20)
+    shoe_size: str | None = Field(default=None, max_length=20)
+    undertone: str | None = Field(default=None, max_length=40)
+    hair_color: str | None = Field(default=None, max_length=40)
+    hair_length: str | None = Field(default=None, max_length=40)
+    metal_preference: str | None = Field(default=None, max_length=40)
+    accessory_preferences: str | None = Field(default=None, max_length=300)
+    preferred_patterns: str | None = Field(default=None, max_length=300)
+    avoid_colors: str | None = Field(default=None, max_length=300)
+    avoid_materials: str | None = Field(default=None, max_length=300)
+    usual_occasions: str | None = Field(default=None, max_length=300)
+    climate: str | None = Field(default=None, max_length=40)
+    budget_range: str | None = Field(default=None, max_length=40)
+    favorite_brands: str | None = Field(default=None, max_length=300)
+
+    # The app leaves nulls out of its requests, so 0 or "" is how it clears a field.
+    @field_validator("*", mode="before")
+    @classmethod
+    def blank_is_unset(cls, value):
+        return None if value in ("", 0) else value
 
 
 class ProfileResponse(ProfileUpdate):

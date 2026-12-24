@@ -3,6 +3,8 @@ package com.stencilla.app.ui.outfit
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,14 +29,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
@@ -58,6 +67,8 @@ fun OutfitScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val wardrobe by viewModel.wardrobeItems.collectAsState()
+    val scroll = rememberScrollState()
+    var resultY by remember { mutableIntStateOf(0) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { viewModel.refreshDeviceContext() }
@@ -75,13 +86,13 @@ fun OutfitScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Good morning",
+                        text = "Create your look",
                         style = MaterialTheme.typography.headlineMedium,
                     )
                     Text(
@@ -221,18 +232,55 @@ fun OutfitScreen(
                 val resolvedItems = viewModel.resolveResultItems()
 
                 HorizontalDivider()
-                Text(text = "Today’s look", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = "Today’s look", style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.onGloballyPositioned { resultY = it.positionInParent().y.toInt() },
+                )
+                // The result starts below the button that made it, so bring it on screen
+                LaunchedEffect(result) {
+                    withFrameNanos { }   // wait until it has been laid out
+                    scroll.animateScrollTo(resultY)
+                }
+
+                state.picture?.let {
+                    AsyncImage(
+                        model = it,
+                        contentDescription = result.avatarDescription ?: "Picture of the full outfit",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(16.dp)),
+                    )
+                } ?: Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = viewModel::drawFullLook, enabled = !state.isDrawing, modifier = Modifier.fillMaxWidth()) {
+                        if (state.isDrawing) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text("Show the full look")
+                        }
+                    }
+                    Text(
+                        "Sends up to 4 of these clothing photos to an AI picture service.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.pictureError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(resolvedItems, key = { it.id }) { item ->
-                        AsyncImage(
-                            model = File(item.localImagePath),
-                            contentDescription = item.subcategory,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(110.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                        )
+                        Column(modifier = Modifier.width(110.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AsyncImage(
+                                model = File(item.localImagePath),
+                                contentDescription = item.subcategory,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(110.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            )
+                            Text(
+                                (item.category ?: "Item").replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                 }
 

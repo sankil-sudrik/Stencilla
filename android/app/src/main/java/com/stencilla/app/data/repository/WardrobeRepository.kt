@@ -5,9 +5,11 @@ import android.net.Uri
 import com.stencilla.app.data.local.db.ClothingItemDao
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.ApiService
+import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.ml.OnDeviceLabeler
 import com.stencilla.app.util.ImageFileUtil
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -32,6 +34,7 @@ class WardrobeRepository @Inject constructor(
         laundryState: String,
         repairNote: String?,
         purchasePriceCents: Int? = null,
+        userTags: ClothingTagResponse = ClothingTagResponse(),
     ): ClothingItemEntity {
         val localFile = ImageFileUtil.copyToInternalStorage(context, imageUri)
         val roughLabel = onDeviceLabeler.labelImage(context, imageUri)
@@ -55,30 +58,37 @@ class WardrobeRepository @Inject constructor(
         val tags = try {
             api.tagClothingItem(ImageFileUtil.fileToMultipart(localFile))
         } catch (error: Exception) {
-            // A failed one-shot upload must not leave an untracked wardrobe photo behind.
-            localFile.delete()
-            dao.delete(entity)
-            throw error
+            // With a category from the user the item is usable without AI tags, so keep it.
+            if (error is CancellationException || userTags.category.isNullOrBlank()) {
+                // A failed one-shot upload must not leave an untracked wardrobe photo behind.
+                localFile.delete()
+                dao.delete(entity)
+                throw error
+            }
+            null
         }
 
         entity = entity.copy(
-            category = tags.category,
-            subcategory = tags.subcategory,
-            colorPrimary = tags.colorPrimary,
-            colorSecondary = tags.colorSecondary,
-            pattern = tags.pattern,
-            formality = tags.formality,
-            season = tags.season,
-            material = tags.material,
-            fit = tags.fit,
-            aiImageDescription = tags.aiImageDescription,
-            needsClarification = tags.needsClarification,
-            clarificationQuestion = tags.clarificationQuestion,
-            aiTagged = true,
+            category = userTags.category.orTag(tags?.category),
+            subcategory = userTags.subcategory.orTag(tags?.subcategory),
+            colorPrimary = userTags.colorPrimary.orTag(tags?.colorPrimary),
+            colorSecondary = userTags.colorSecondary.orTag(tags?.colorSecondary),
+            pattern = userTags.pattern.orTag(tags?.pattern),
+            formality = userTags.formality.orTag(tags?.formality),
+            season = userTags.season.orTag(tags?.season),
+            material = userTags.material.orTag(tags?.material),
+            fit = userTags.fit.orTag(tags?.fit),
+            aiImageDescription = tags?.aiImageDescription,
+            needsClarification = tags?.needsClarification ?: false,
+            clarificationQuestion = tags?.clarificationQuestion,
+            aiTagged = true, // means "has tags": outfits only use items with this set
         )
         dao.update(entity)
         return entity
     }
+
+    /** The user's own value wins over the AI tag. */
+    private fun String?.orTag(tag: String?) = this?.trim()?.takeIf { it.isNotEmpty() } ?: tag
 
     suspend fun saveClarification(id: String, material: String?, fit: String?) {
         val entity = dao.getById(id) ?: return

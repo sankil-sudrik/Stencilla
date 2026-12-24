@@ -1,20 +1,38 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
+
+DEV_JWT_SECRET = "dev-secret-change-in-prod"
 
 
 class Settings(BaseSettings):
     APP_NAME: str = "Stencilla"
-    JWT_SECRET: str = "dev-secret-change-in-prod"
+    JWT_SECRET: str = DEV_JWT_SECRET
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30  # 30 days
 
-    TURSO_DATABASE_URL: str = ""
-    TURSO_AUTH_TOKEN: str = ""
+    # Supabase Postgres connection string (Project Settings > Database > Connection string > URI)
+    DATABASE_URL: str = ""
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = ""
 
     GROQ_API_KEY: str = ""
-    GROQ_VISION_MODEL: str = "meta-llama/llama-4-scout-17b-16e-instruct"
-    GROQ_TEXT_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_VISION_MODEL: str = "qwen/qwen3.8-27b"
+    GROQ_TEXT_MODEL: str = "openai/gpt-oss-120b"
+
+    # Outfit pictures (Cloudflare Workers AI). Leave empty to switch the feature off.
+    CLOUDFLARE_ACCOUNT_ID: str = ""
+    CLOUDFLARE_API_TOKEN: str = ""
+
+    RENDER: bool = False  # Render sets this to true on every service
 
     model_config = {"env_file": ".env", "extra": "ignore"}
+
+    @model_validator(mode="after")
+    def _require_production_config(self):
+        # The dev fallbacks would mean forgeable tokens and a database wiped on every restart.
+        if self.RENDER and (not self.DATABASE_URL or self.JWT_SECRET in ("", DEV_JWT_SECRET)):
+            raise ValueError("DATABASE_URL and JWT_SECRET must be set in production")
+        return self
 
 
 settings = Settings()

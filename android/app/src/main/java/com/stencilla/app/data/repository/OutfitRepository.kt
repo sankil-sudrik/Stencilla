@@ -1,5 +1,11 @@
 package com.stencilla.app.data.repository
 
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.core.graphics.drawable.toBitmap
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.OutfitDao
 import com.stencilla.app.data.local.db.OutfitEntity
@@ -8,18 +14,32 @@ import com.stencilla.app.data.local.db.OutfitFeedbackEntity
 import com.stencilla.app.data.local.db.ClothingItemDao
 import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.OutfitRequest
+import com.stencilla.app.data.remote.dto.PictureSlotDto
 import com.stencilla.app.data.remote.dto.OutfitResponse
 import com.stencilla.app.data.remote.dto.ShoppingSuggestionDto
 import com.stencilla.app.data.remote.dto.WardrobeItemInputDto
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.ByteArrayOutputStream
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+data class OutfitLook(val outfit: OutfitEntity, val images: List<File>)
+
 @Singleton
 class OutfitRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val api: ApiService,
     private val outfitDao: OutfitDao,
     private val feedbackDao: OutfitFeedbackDao,
@@ -39,6 +59,57 @@ class OutfitRepository @Inject constructor(
             )
         outfitDao.insert(outfit)
         return outfit
+    }
+
+    /** Every saved outfit, newest first, with its images: the full-look picture if there is one, then the item photos. */
+    fun observeLooks(): Flow<List<OutfitLook>> = combine(outfitDao.observeAll(), clothingDao.observeAll()) { outfits, items ->
+        val closet = items.associateBy { it.id }
+        outfits.map { outfit ->
+            OutfitLook(outfit, listOfNotNull(picture(outfit.id)) + outfit.pieces(closet).map { File(it.localImagePath) }.filter { it.exists() })
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun OutfitEntity.pieces(closet: Map<String, ClothingItemEntity>) = itemIds.split(",").mapNotNull { closet[it.trim()] }
+
+    /** The saved full-look picture of an outfit, or null when none was made yet. */
+    fun picture(outfitId: String): File? = pictureFile(outfitId).takeIf { it.exists() }
+
+    private fun pictureFile(outfitId: String) = File(context.filesDir, "outfits/$outfitId.jpg")
+
+    /** Makes the full-look picture once and keeps it on the phone, because each one uses the shared daily allowance. */
+    suspend fun createPicture(outfitId: String): File = withContext(Dispatchers.IO) {
+        picture(outfitId)?.let { return@withContext it }
+        val closet = clothingDao.getAll().associateBy { it.id }
+        val outfit = outfitDao.getById(outfitId) ?: error("This outfit is no longer saved.")
+        val pieces = outfit.pieces(closet).take(MAX_PIECES)
+        if (pieces.isEmpty()) error("The clothes in this outfit are no longer in your closet.")
+
+        // The server matches the photos to the first pieces in the list, so those with a photo go first.
+        val (withPhoto, withoutPhoto) = pieces.partition { File(it.localImagePath).exists() }
+        val photos = withPhoto.take(MAX_PHOTOS).map { smallPhoto(it) }
+        val slots = (withPhoto + withoutPhoto).map { PictureSlotDto(slot = it.category?.take(20)?.ifBlank { null } ?: "accessory", description = describe(it)) }
+        val bytes = api.createOutfitPicture(json.encodeToString(slots).toRequestBody("text/plain".toMediaType()), photos).use { it.bytes() }
+
+        val file = pictureFile(outfitId).also { it.parentFile?.mkdirs() }
+        val partial = File(file.path + ".part")
+        partial.writeBytes(bytes)
+        if (!partial.renameTo(file)) error("Could not save the picture.")
+        outfitDao.insert(outfit)  // unchanged row: makes observeLooks() emit again with the new picture
+        file
+    }
+
+    private fun describe(item: ClothingItemEntity): String =
+        listOfNotNull(item.colorPrimary, item.pattern, item.material, item.fit, item.subcategory ?: item.category)
+            .filter { it.isNotBlank() }.joinToString(" ").take(160).ifEmpty { "clothing item" }
+
+    /** The picture model only accepts photos smaller than 512x512. */
+    private suspend fun smallPhoto(item: ClothingItemEntity): MultipartBody.Part {
+        val request = ImageRequest.Builder(context).data(File(item.localImagePath))
+            .size(500).precision(Precision.EXACT).allowHardware(false).build()
+        val bitmap = context.imageLoader.execute(request).drawable?.toBitmap() ?: error("A clothing photo could not be opened.")
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        return MultipartBody.Part.createFormData("images", "${item.id}.jpg", out.toByteArray().toRequestBody("image/jpeg".toMediaType()))
     }
 
     suspend fun saveFeedback(outfitId: String, outcome: String, rating: Int?, reason: String?) {
@@ -125,5 +196,10 @@ class OutfitRepository @Inject constructor(
                 preferenceSummary = preferenceSummary,
             ),
         )
+    }
+
+    private companion object {
+        const val MAX_PHOTOS = 4   // same limits as POST /outfits/image
+        const val MAX_PIECES = 13
     }
 }

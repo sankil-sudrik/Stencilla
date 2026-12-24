@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.schemas.outfit import OutfitVerificationResponse
@@ -32,7 +33,7 @@ async def analyze_outfit(
     if not any(image_bytes.startswith(s) for s in SIGS[ct]):
         raise HTTPException(status_code=415, detail="Image content does not match declared type")
     try:
-        return OutfitVerificationResponse(**verify_outfit(image_bytes, content_type=ct))
+        return OutfitVerificationResponse(**await run_in_threadpool(verify_outfit, image_bytes, content_type=ct))
     except (AIServiceError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=502, detail="Outfit analysis unavailable") from exc
     finally:

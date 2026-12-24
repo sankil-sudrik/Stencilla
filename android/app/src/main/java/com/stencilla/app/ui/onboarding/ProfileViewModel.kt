@@ -2,7 +2,7 @@ package com.stencilla.app.ui.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.stencilla.app.data.remote.dto.ProfileUpdateRequest
+import com.stencilla.app.data.remote.dto.ProfileDto
 import com.stencilla.app.data.repository.AuthRepository
 import com.stencilla.app.data.repository.ProfileRepository
 import com.stencilla.app.util.ApiErrorParser
@@ -23,7 +23,6 @@ data class ProfileUiState(
     val bodyType: String? = null,
     val skinTone: String? = null,
     val styleGoal: String? = null,
-    val preferredColors: String = "",
     val preferredFits: String? = null,
     val preferredSilhouettes: String? = null,
     val comfortPriority: String? = null,
@@ -31,7 +30,9 @@ data class ProfileUiState(
     val modestyPreference: String? = null,
     val styleInspirations: String = "",
     val confidenceSignals: String = "",
-    val isLoading: Boolean = true,
+    /** The loaded profile. Fields without their own property above are edited here, through [ProfileViewModel.edit]. */
+    val details: ProfileDto = ProfileDto(),
+    val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
     val saved: Boolean = false,
@@ -53,27 +54,33 @@ class ProfileViewModel @Inject constructor(
 
     private fun load() {
         viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
             try {
-                val profile = profileRepository.getProfile().getOrNull() ?: return@launch
-                _uiState.update {
-                    it.copy(
-                        fullName = profile.fullName.orEmpty(),
-                        age = profile.age?.toString().orEmpty(),
-                        gender = profile.gender,
-                        lifestyle = profile.lifestyle,
-                        heightCm = profile.heightCm?.toString().orEmpty(),
-                        bodyType = profile.bodyType,
-                        skinTone = profile.skinTone,
-                        styleGoal = profile.styleGoal,
-                        preferredColors = profile.preferredColors.orEmpty(), preferredFits = profile.preferredFits,
-                        preferredSilhouettes = profile.preferredSilhouettes, comfortPriority = profile.comfortPriority,
-                        formalityPreference = profile.formalityPreference, modestyPreference = profile.modestyPreference,
-                        styleInspirations = profile.styleInspirations.orEmpty(), confidenceSignals = profile.confidenceSignals.orEmpty(),
-                        isLoading = false,
-                    )
+                val profile = profileRepository.getProfile().getOrNull()
+                if (profile != null) {
+                    _uiState.update {
+                        it.copy(
+                            fullName = profile.fullName.orEmpty(),
+                            age = profile.age?.toString().orEmpty(),
+                            gender = profile.gender,
+                            lifestyle = profile.lifestyle,
+                            heightCm = profile.heightCm?.toString().orEmpty(),
+                            bodyType = profile.bodyType,
+                            skinTone = profile.skinTone,
+                            styleGoal = profile.styleGoal,
+                            details = profile,
+                            preferredFits = profile.preferredFits,
+                            preferredSilhouettes = profile.preferredSilhouettes, comfortPriority = profile.comfortPriority,
+                            formalityPreference = profile.formalityPreference, modestyPreference = profile.modestyPreference,
+                            styleInspirations = profile.styleInspirations.orEmpty(), confidenceSignals = profile.confidenceSignals.orEmpty(),
+                            isLoading = false,
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(isLoading = false, errorMessage = "Could not load your saved profile. Check your connection and open this page again.") }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = ApiErrorParser.messageFor(e)) }
+                _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
@@ -86,7 +93,7 @@ class ProfileViewModel @Inject constructor(
     fun onBodyTypeSelect(v: String) = _uiState.update { it.copy(bodyType = v) }
     fun onSkinToneSelect(v: String) = _uiState.update { it.copy(skinTone = v) }
     fun onStyleGoalSelect(v: String) = _uiState.update { it.copy(styleGoal = v) }
-    fun onPreferredColorsChange(v: String) = _uiState.update { it.copy(preferredColors = v) }
+    fun edit(change: ProfileDto.() -> ProfileDto) = _uiState.update { it.copy(details = it.details.change()) }
     fun onPreferredFitsSelect(v: String) = _uiState.update { it.copy(preferredFits = v) }
     fun onPreferredSilhouettesSelect(v: String) = _uiState.update { it.copy(preferredSilhouettes = v) }
     fun onComfortPrioritySelect(v: String) = _uiState.update { it.copy(comfortPriority = v) }
@@ -101,7 +108,7 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 profileRepository.saveProfile(
-                    ProfileUpdateRequest(
+                    s.details.copy(
                         fullName = s.fullName.ifBlank { null },
                         age = s.age.toIntOrNull(),
                         gender = s.gender,
@@ -110,12 +117,13 @@ class ProfileViewModel @Inject constructor(
                         bodyType = s.bodyType,
                         skinTone = s.skinTone,
                         styleGoal = s.styleGoal,
-                        preferredColors = s.preferredColors.trim().takeIf { it.isNotEmpty() }, preferredFits = s.preferredFits,
+                        preferredFits = s.preferredFits,
                         preferredSilhouettes = s.preferredSilhouettes, comfortPriority = s.comfortPriority,
                         formalityPreference = s.formalityPreference, modestyPreference = s.modestyPreference,
                         styleInspirations = s.styleInspirations.trim().takeIf { it.isNotEmpty() }, confidenceSignals = s.confidenceSignals.trim().takeIf { it.isNotEmpty() },
                     ),
                 )
+                    .getOrThrow()
                 _uiState.update { it.copy(isSaving = false, saved = true) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isSaving = false, errorMessage = ApiErrorParser.messageFor(e)) }
@@ -130,3 +138,7 @@ class ProfileViewModel @Inject constructor(
         }
     }
 }
+
+/** Measurements are whole numbers; 0 tells the server to clear the field. */
+internal fun Int?.asText(): String = this?.takeIf { it > 0 }?.toString().orEmpty()
+internal fun String.asMeasure(): Int = filter { it.isDigit() }.take(3).toIntOrNull() ?: 0
