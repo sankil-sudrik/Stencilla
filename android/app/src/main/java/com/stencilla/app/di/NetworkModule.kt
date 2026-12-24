@@ -29,7 +29,7 @@ private val TOKEN_KEY = stringPreferencesKey("access_token")
 object NetworkModule {
 
     // Replace with your Render URL at build time or via BuildConfig
-    private const val BASE_URL = "https://stencilla-backend.onrender.com/"
+    private const val BASE_URL = "https://stencilla.onrender.com/"
 
     @Provides
     @Singleton
