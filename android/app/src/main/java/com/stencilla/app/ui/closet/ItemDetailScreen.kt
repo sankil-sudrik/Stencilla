@@ -62,8 +62,14 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
         ) {
             AsyncImage(
                 model = File(item.localImagePath), contentDescription = item.title, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(SShapes.Sheet).background(SColors.ClosetTile),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
+                    .padding(if (item.localImagePath.endsWith(".webp")) 16.dp else 0.dp),
             )
+            if (remember(item.localImagePath) { viewModel.otherPhoto(item) } != null) {
+                TextButton(onClick = { viewModel.switchPhoto(item) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (item.localImagePath.endsWith(".webp")) "Show the original photo" else "Show the cut-out", fontSize = 13.sp, color = SColors.BrandDark)
+                }
+            }
             Stats(item)
             if (item.needsClarification) FormCard {
                 Heading("The AI wasn't sure")

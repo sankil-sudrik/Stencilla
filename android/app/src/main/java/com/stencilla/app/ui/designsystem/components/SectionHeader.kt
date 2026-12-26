@@ -28,7 +28,7 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
     horizontalPadding: Dp = SSpace.ScreenH,
-    actionFontSize: TextUnit = 11.sp,
+    actionFontSize: TextUnit = 14.sp,
     actionColor: Color = SColors.G3,
 ) {
     Row(
@@ -36,7 +36,7 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SColors.G1)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = SColors.G1)
         if (actionLabel != null) TextAction(actionLabel, onAction, fontSize = actionFontSize, color = actionColor)
     }
 }

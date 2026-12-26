@@ -1,6 +1,9 @@
 package com.stencilla.app
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.stencilla.app.data.repository.WardrobeRepository
+import kotlinx.coroutines.launch
 import com.stencilla.app.data.repository.AuthRepository
 import com.stencilla.app.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,7 +16,12 @@ import javax.inject.Inject
 class RootViewModel @Inject constructor(
     authRepository: AuthRepository,
     settingsRepository: SettingsRepository,
+    wardrobeRepository: WardrobeRepository,
 ) : ViewModel() {
+    init {
+        viewModelScope.launch { wardrobeRepository.cutOutPhotos() }
+    }
+
     val theme: Flow<String> = settingsRepository.themeFlow
 
     // true when a token is stored; emits once from DataStore (null-safe)

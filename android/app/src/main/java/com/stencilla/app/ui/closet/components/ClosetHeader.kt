@@ -5,38 +5,38 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import com.stencilla.app.ui.designsystem.SElevation
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
-import com.stencilla.app.ui.designsystem.pressEffect
+import com.stencilla.app.ui.designsystem.SSpace
+import com.stencilla.app.ui.designsystem.components.InkIconButton
 import com.stencilla.app.ui.designsystem.pressable
-import com.stencilla.app.ui.designsystem.rememberPressSource
-import com.stencilla.app.ui.designsystem.tapTarget
+import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.StencillaIcons
+import com.stencilla.app.ui.theme.heading
 
-/** Sticky header: title, filter and bell, search pill, category pills. */
+/** Title with search, settings and the add button; below it the search field, once opened, and the filters. */
 @Composable
 fun ClosetHeader(
     query: String,
@@ -44,106 +44,56 @@ fun ClosetHeader(
     filters: List<String>,
     activeFilter: String,
     onFilter: (String) -> Unit,
-    filterActive: Boolean,
-    onResetFilters: () -> Unit,
-    onBell: () -> Unit,
-    modifier: Modifier = Modifier,
+    onSettings: () -> Unit,
+    onAddItem: () -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(SColors.ClosetHeaderBg)
-            .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        TitleRow(filterActive, onResetFilters, onBell)
-        SearchPill(query, onQueryChange)
-        CategoryPills(filters, activeFilter, onFilter)
-    }
-}
-
-@Composable
-private fun TitleRow(filterActive: Boolean, onFilter: () -> Unit, onBell: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 36dp buttons would make the row taller than the design; report the original height
-            .layout { m, c ->
-                val p = m.measure(c)
-                val trim = 10.dp.roundToPx()
-                layout(p.width, p.height - trim) { p.place(0, -trim / 2) }
-            },
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("My Closet", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = SColors.G1)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconAction(StencillaIcons.SlidersHorizontal, "Reset filters", if (filterActive) SColors.Brand else SColors.G2, onFilter)
-            IconAction(Icons.Outlined.Settings, "Settings", SColors.G3, onBell)
+    var searching by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.padding(bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = SSpace.ScreenH, end = SSpace.ScreenH, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Closet", style = heading(36), color = SColors.G1, modifier = Modifier.weight(1f).semantics { heading() })
+            InkIconButton(StencillaIcons.Search, "Search your closet", { searching = true })
+            InkIconButton(Icons.Outlined.Settings, "Settings", onSettings)
+            InkIconButton(StencillaIcons.Plus, "Add clothes", onAddItem, Modifier.padding(start = 8.dp), filled = true)
+        }
+        if (searching || query.isNotEmpty()) SearchField(query, onQueryChange, onClose = { onQueryChange(""); searching = false })
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = SSpace.ScreenH), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A smart category is not one of the filters: show it next to All while it is on.
+            val shown = if (activeFilter in filters) filters else filters.take(1) + activeFilter + filters.drop(1)
+            shown.forEach { f -> FilterChip(f, f == activeFilter) { onFilter(f) } }
         }
     }
 }
 
 @Composable
-private fun IconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).pressable(CircleShape, onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun SearchPill(query: String, onChange: (String) -> Unit) {
+private fun SearchField(query: String, onChange: (String) -> Unit, onClose: () -> Unit) {
     val focus = LocalFocusManager.current
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (query.isEmpty()) field.requestFocus() }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(SElevation.Level1, SShapes.Pill)
-            .clip(SShapes.Pill)
-            .background(SColors.Surface)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+        Modifier.padding(start = SSpace.ScreenH, end = SSpace.ScreenH, bottom = 12.dp).fillMaxWidth()
+            .background(SColors.Surface, SShapes.Field).border(1.dp, SColors.G1, SShapes.Field).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(StencillaIcons.Search, null, tint = SColors.G4, modifier = Modifier.size(14.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search your closet", fontSize = 12.sp, color = SColors.G3)
+            if (query.isEmpty()) Text("Search your closet", style = BodyText, color = SColors.G3)
             BasicTextField(
-                value = query,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 12.sp, color = SColors.G1),
-                cursorBrush = SolidColor(SColors.G1),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth(),
+                value = query, onValueChange = onChange, singleLine = true,
+                textStyle = BodyText.copy(color = SColors.G1), cursorBrush = SolidColor(SColors.G1),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(field).semantics { contentDescription = "Search your closet" },
             )
         }
+        InkIconButton(Icons.Outlined.Close, "Close search", onClose)
     }
 }
 
 @Composable
-private fun CategoryPills(filters: List<String>, active: String, onSelect: (String) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        filters.forEach { f -> FilterPill(f, f == active) { onSelect(f) } }
-    }
-}
-
-@Composable
-private fun FilterPill(label: String, on: Boolean, onClick: () -> Unit) {
-    val source = rememberPressSource()
+private fun FilterChip(label: String, on: Boolean, onClick: () -> Unit) {
     Box(
-        modifier = Modifier
-            .shadow(SElevation.Level1, SShapes.Pill)
-            .pressEffect(source, SShapes.Pill)
-            .background(if (on) SColors.G1 else SColors.Surface)
-            .then(if (!on) Modifier.border(1.dp, SColors.G6, SShapes.Pill) else Modifier)
-            .tapTarget(source, onClick)
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+        Modifier.heightIn(min = 44.dp).semantics { selected = on }.pressable(SShapes.Pill, onClick)
+            .background(if (on) SColors.G1 else SColors.Surface).border(1.dp, if (on) SColors.G1 else SColors.G5, SShapes.Pill).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label, fontSize = 11.sp,
-            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (on) SColors.Surface else SColors.G2,
-        )
+        Text(label, style = BodyText, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) SColors.BgPage else SColors.G1)
     }
 }

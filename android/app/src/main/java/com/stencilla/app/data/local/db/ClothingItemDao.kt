@@ -35,6 +35,9 @@ interface ClothingItemDao {
     @Query("UPDATE clothing_items SET wearCount = wearCount + 1, lastWornAt = :wornAt WHERE id = :id")
     suspend fun recordWear(id: String, wornAt: Long)
 
+    @Query("UPDATE clothing_items SET localImagePath = :path WHERE id = :id")
+    suspend fun setPhoto(id: String, path: String)
+
     @Query("SELECT * FROM clothing_items ORDER BY wearCount ASC, lastWornAt ASC")
     suspend fun getAllForAnalytics(): List<ClothingItemEntity>
 

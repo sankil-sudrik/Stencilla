@@ -61,6 +61,7 @@ dependencies {
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
     implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.text.google.fonts)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
@@ -100,6 +101,9 @@ dependencies {
 
     // Image loading
     implementation(libs.coil.compose)
+
+    // Cuts clothes out of their photo; the model comes with Google Play services
+    implementation(libs.play.services.subject.segmentation)
 
     // Location (for weather)
     implementation(libs.play.services.location)

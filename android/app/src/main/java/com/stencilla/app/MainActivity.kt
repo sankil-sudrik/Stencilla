@@ -11,20 +11,17 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.stencilla.app.ui.components.StencillaBottomBar
+import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.navigation.Routes
 import com.stencilla.app.ui.navigation.openTab
 import com.stencilla.app.ui.navigation.StencillaNavGraph
 import com.stencilla.app.ui.theme.StencillaTheme
-import com.stencilla.app.ui.theme.StencillaTerracotta
-import com.stencilla.app.ui.theme.StencillaCardWhite
-import com.stencilla.app.ui.theme.StencillaGray
 import dagger.hilt.android.AndroidEntryPoint
 
 private val BOTTOM_NAV_ROUTES = setOf(Routes.TODAY, Routes.CLOSET, Routes.PLANNER, Routes.PROFILE)
@@ -51,34 +48,11 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
+                    // also the strip behind the clock, so it follows the page
+                    containerColor = if (currentRoute == Routes.PLANNER) SColors.PlannerBg else SColors.BgPage,
                     bottomBar = {
                         if (currentRoute in BOTTOM_NAV_ROUTES) {
-                            NavigationBar(
-                                containerColor = StencillaCardWhite,
-                                tonalElevation = androidx.compose.ui.unit.Dp.Unspecified,
-                            ) {
-                                listOf(
-                                    Triple(Routes.TODAY,   Icons.Outlined.WbSunny,       "Today"),
-                                    Triple(Routes.CLOSET,  Icons.Outlined.Checkroom,     "Closet"),
-                                    Triple(Routes.PLANNER, Icons.Outlined.CalendarMonth,  "Planner"),
-                                    Triple(Routes.PROFILE, Icons.Outlined.Person,         "Profile"),
-                                ).forEach { (route, icon, label) ->
-                                    NavigationBarItem(
-                                        selected = currentRoute == route,
-                                        onClick = { navController.openTab(route) },
-                                        icon = { Icon(icon, contentDescription = label) },
-                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor   = StencillaTerracotta,
-                                            selectedTextColor   = StencillaTerracotta,
-                                            indicatorColor      = StencillaTerracotta.copy(alpha = 0.12f),
-                                            unselectedIconColor = StencillaGray,
-                                            unselectedTextColor = StencillaGray,
-                                        ),
-                                    )
-                                }
-                            }
+                            StencillaBottomBar(currentRoute, navController::openTab)
                         }
                     }
                 ) { innerPadding ->

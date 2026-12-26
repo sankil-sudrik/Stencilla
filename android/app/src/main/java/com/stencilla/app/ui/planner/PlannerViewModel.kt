@@ -2,6 +2,7 @@ package com.stencilla.app.ui.planner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.data.repository.OutfitLook
 import com.stencilla.app.data.repository.OutfitRepository
@@ -9,7 +10,6 @@ import com.stencilla.app.data.repository.PlannerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.io.File
 import java.time.YearMonth
 import javax.inject.Inject
 
@@ -18,8 +18,8 @@ data class PlannerUiState(
     val selectedDate: String? = null,
     val calendarEvents: List<PlannerEventEntity> = emptyList(),
     val upcomingEvents: List<PlannerEventEntity> = emptyList(),
-    /** Clothing photos by item id. */
-    val photos: Map<String, File> = emptyMap(),
+    /** The closet by item id. */
+    val pieces: Map<String, ClothingItemEntity> = emptyMap(),
     /** Outfits that have a full-look picture, newest first. */
     val looks: List<OutfitLook> = emptyList(),
     val isLoading: Boolean = false,
@@ -44,7 +44,7 @@ class PlannerViewModel @Inject constructor(
                 loadCalendar()
             }
         }
-        viewModelScope.launch { repo.observePhotos().collect { photos -> _uiState.update { it.copy(photos = photos) } } }
+        viewModelScope.launch { repo.observePieces().collect { pieces -> _uiState.update { it.copy(pieces = pieces) } } }
         viewModelScope.launch {
             outfitRepo.observeLooks().collect { all -> _uiState.update { it.copy(looks = all.filter { look -> look.picture != null }) } }
         }

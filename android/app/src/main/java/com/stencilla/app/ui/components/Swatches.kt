@@ -8,13 +8,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.ui.designsystem.SColors
+import kotlin.math.roundToInt
 
 /** Swatches for the names in StyleOptions.colors. */
 private val SWATCHES = mapOf(
@@ -40,4 +47,22 @@ fun ColorDot(color: Color, size: Dp, description: String? = null, modifier: Modi
         modifier.size(size).clip(CircleShape).background(color).border(1.dp, SColors.G5, CircleShape)
             .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description }),
     )
+}
+
+/** A rectangle whose bottom edge is cut in small teeth, like a sample of cloth. */
+fun pinkedEdge(tooth: Dp, depth: Dp): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
+        val teeth = (size.width / tooth.toPx()).roundToInt().coerceAtLeast(1)
+        val step = size.width / teeth
+        val edge = size.height - depth.toPx()
+        Outline.Generic(Path().apply {
+            lineTo(size.width, 0f)
+            lineTo(size.width, edge)
+            for (i in teeth downTo 1) {
+                lineTo((i - .5f) * step, size.height)
+                lineTo((i - 1) * step, edge)
+            }
+            close()
+        })
+    }
 }

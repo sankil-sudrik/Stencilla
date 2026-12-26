@@ -156,7 +156,7 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(3.dp),
         colors = CardDefaults.cardColors(containerColor = StencillaCardWhite),
         elevation = CardDefaults.cardElevation(1.dp),
     ) {
@@ -191,7 +191,7 @@ private fun SettingsNavRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(3.dp))
                 .background(StencillaTerracottaLight),
             contentAlignment = Alignment.Center,
         ) {

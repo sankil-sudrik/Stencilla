@@ -11,7 +11,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import com.stencilla.app.ui.theme.HeadingFont
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -37,7 +37,7 @@ fun ProfileSetupScreen(onComplete: () -> Unit, viewModel: ProfileViewModel = hil
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Five quick questions", fontFamily = FontFamily.Serif, fontSize = 24.sp, color = SColors.G1, modifier = Modifier.weight(1f))
+            Text("Five quick questions", fontFamily = HeadingFont, fontSize = 24.sp, color = SColors.G1, modifier = Modifier.weight(1f))
             TextButton(onClick = onComplete) { Text("Skip", color = SColors.ProfileBrand) }
         }
         Text("Leave out any you like. You can change these and add more in Profile.", fontSize = 13.sp, color = SColors.G3)

@@ -1,14 +1,22 @@
 package com.stencilla.app.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import com.stencilla.app.data.local.db.ClothingItemDao
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.ml.OnDeviceLabeler
+import com.stencilla.app.ml.PieceCutter
 import com.stencilla.app.util.ImageFileUtil
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -19,6 +27,7 @@ class WardrobeRepository @Inject constructor(
     private val api: ApiService,
     private val onDeviceLabeler: OnDeviceLabeler,
     private val dao: ClothingItemDao,
+    private val cutter: PieceCutter,
 ) {
     fun observeItems(): Flow<List<ClothingItemEntity>> = dao.observeAll()
     fun observeByCategory(category: String): Flow<List<ClothingItemEntity>> = dao.observeByCategory(category)
@@ -68,10 +77,62 @@ class WardrobeRepository @Inject constructor(
 
     suspend fun getItem(id: String): ClothingItemEntity? = dao.getById(id)
 
-    suspend fun updateItem(item: ClothingItemEntity) = dao.update(item)
+    /** The photo is kept as stored: it may have been cut out since [item] was read. */
+    suspend fun updateItem(item: ClothingItemEntity) =
+        dao.update(item.copy(localImagePath = dao.getById(item.id)?.localImagePath ?: item.localImagePath))
+
+    /** Shows the piece cut out of its photo, one after the other, for old and new photos. Runs as long as the app is open. */
+    suspend fun cutOutPhotos() = withContext(Dispatchers.IO) {
+        dao.observeAll().collectLatest { items ->
+            repeat(CUT_TRIES) {
+                if (items.all { cutOut(it) }) return@collectLatest
+                delay(30_000)   // Google Play services fetches the model on first use
+            }
+        }
+    }
+
+    /** False when it should be tried again later. */
+    private suspend fun cutOut(item: ClothingItemEntity): Boolean {
+        val photo = File(item.localImagePath)
+        val cut = File(photo.path + CUT)
+        if (photo.path.endsWith(CUT) || cut.exists() || !photo.exists()) return true
+        val piece = try {
+            cutter.cut(photo)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            Log.w("Wardrobe", "Could not cut out a photo yet", error)
+            return false
+        }
+        withContext(NonCancellable) {
+            if (piece == null) {
+                cut.createNewFile()   // empty: looked at, nothing to cut
+            } else {
+                val partial = File(cut.path + ".part")
+                @Suppress("DEPRECATION")   // its replacement needs Android 11
+                partial.outputStream().use { piece.compress(Bitmap.CompressFormat.WEBP, 90, it) }
+                if (partial.renameTo(cut)) dao.setPhoto(item.id, cut.path)
+            }
+        }
+        return true
+    }
+
+    /** The other version of the photo, if there is one: the original for a cut-out, the cut-out for an original. */
+    fun otherPhoto(item: ClothingItemEntity): File? {
+        val path = item.localImagePath
+        return File(if (path.endsWith(CUT)) path.removeSuffix(CUT) else path + CUT).takeIf { it.length() > 0 }
+    }
+
+    suspend fun setPhoto(id: String, photo: File) = dao.setPhoto(id, photo.path)
 
     suspend fun deleteItem(item: ClothingItemEntity) {
-        File(item.localImagePath).delete()
+        val photo = (dao.getById(item.id) ?: item).localImagePath.removeSuffix(CUT)
+        File(photo).delete()
+        File(photo + CUT).delete()
         dao.delete(item)
+    }
+
+    private companion object {
+        const val CUT = ".cut.webp"
+        const val CUT_TRIES = 10
     }
 }

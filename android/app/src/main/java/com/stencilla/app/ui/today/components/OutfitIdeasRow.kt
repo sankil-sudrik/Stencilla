@@ -1,63 +1,42 @@
 package com.stencilla.app.ui.today.components
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.background
-import androidx.compose.ui.draw.shadow
+import com.stencilla.app.data.local.db.lookName
+import com.stencilla.app.data.repository.OutfitLook
+import com.stencilla.app.ui.components.OutfitPicture
 import com.stencilla.app.ui.designsystem.SColors
-import com.stencilla.app.ui.designsystem.SElevation
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.SSpace
-import com.stencilla.app.ui.designsystem.components.RemoteImage
 import com.stencilla.app.ui.designsystem.pressable
+import com.stencilla.app.ui.theme.BodyText
 
-/** One card in the ideas row (slots 4 to 6). */
-data class OutfitIdea(val image: Any?, val placeholder: Color, val label: String? = null)
-
-/** Horizontally scrolling row of outfit idea thumbnails. */
+/** Earlier looks, sideways. */
 @Composable
-fun OutfitIdeasRow(
-    ideas: List<OutfitIdea>,
-    onIdeaClick: (OutfitIdea) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = SSpace.ScreenH),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ideas.forEach { OutfitIdeaCard(it, onClick = { onIdeaClick(it) }) }
-    }
-}
-
-@Composable
-fun OutfitIdeaCard(idea: OutfitIdea, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.width(100.dp).height(132.dp).shadow(SElevation.Level1, SShapes.Thumb).pressable(SShapes.Thumb, onClick)) {
-        RemoteImage(
-            model = idea.image,
-            shape = SShapes.Thumb,
-            placeholder = idea.placeholder,
-            modifier = Modifier.fillMaxSize(),
-        )
-        idea.label?.let {
-            Text(
-                it, fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .background(Color(0x66000000))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+fun OutfitIdeasRow(looks: List<OutfitLook>, onClick: () -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = SSpace.ScreenH), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        items(looks, key = { it.outfit.id }) { look ->
+            Column(Modifier.width(124.dp).pressable(SShapes.Card, onClick)) {
+                OutfitPicture(look.picture, look.pieces, null, Modifier.width(124.dp).height(164.dp), inset = 8.dp)
+                Text(
+                    lookName(look.pieces, look.outfit.occasion), style = BodyText, fontSize = 14.sp, lineHeight = 17.5.sp, fontWeight = FontWeight.SemiBold,
+                    color = SColors.G1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(look.outfit.occasion.replace('_', ' ').replaceFirstChar { it.uppercase() }, style = BodyText, fontSize = 13.sp, lineHeight = 17.sp, color = SColors.G3, maxLines = 1)
+            }
         }
     }
 }

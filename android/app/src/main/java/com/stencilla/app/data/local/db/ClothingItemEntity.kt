@@ -44,3 +44,18 @@ data class ClothingItemEntity(
 val ClothingItemEntity.title: String
     get() = listOfNotNull(colorPrimary, (subcategory ?: category)?.replace('_', ' ')).filter { it.isNotBlank() }
         .joinToString(" ").replaceFirstChar { it.uppercase() }.ifEmpty { "Clothing item" }
+
+/** A name for an outfit from its main colours, such as "Olive over white" or "Cream and navy". */
+fun lookName(pieces: List<ClothingItemEntity>, occasion: String?): String {
+    fun color(category: String) = pieces.firstOrNull { it.category == category }?.colorPrimary?.trim()?.lowercase()?.ifEmpty { null }
+    val outer = color("outerwear")
+    val dress = color("dress")
+    val body = dress ?: color("top")
+    val bottom = color("bottom")
+    val name = when {
+        outer != null && body != null -> if (outer == body) "all $outer" else "$outer over $body"
+        dress != null -> "$dress dress"
+        else -> listOfNotNull(outer ?: body, bottom).distinct().let { if (it.size == 1) "all ${it[0]}" else it.joinToString(" and ") }
+    }
+    return name.ifEmpty { "${occasion?.replace('_', ' ')?.ifBlank { null } ?: "Your"} look" }.replaceFirstChar { it.uppercase() }
+}

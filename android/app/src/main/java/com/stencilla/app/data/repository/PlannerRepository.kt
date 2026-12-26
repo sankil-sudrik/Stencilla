@@ -1,6 +1,7 @@
 package com.stencilla.app.data.repository
 
 import com.stencilla.app.data.local.db.ClothingItemDao
+import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.PlannerEventDao
 import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.data.remote.ApiService
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -27,8 +27,8 @@ class PlannerRepository @Inject constructor(
 
     fun observeAll(): Flow<List<PlannerEventEntity>> = dao.observeAll()
 
-    fun observePhotos(): Flow<Map<String, File>> =
-        clothingDao.observeAll().map { items -> items.associate { it.id to File(it.localImagePath) } }
+    /** The closet by item id. */
+    fun observePieces(): Flow<Map<String, ClothingItemEntity>> = clothingDao.observeAll().map { items -> items.associateBy { it.id } }
 
     suspend fun getUpcoming(days: Int = 7): List<PlannerEventEntity> {
         val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)

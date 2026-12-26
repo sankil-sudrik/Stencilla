@@ -3,15 +3,28 @@ package com.stencilla.app.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.ui.designsystem.SColors
-import com.stencilla.app.ui.designsystem.components.TabHeader
+import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.designsystem.SSpace
+import com.stencilla.app.ui.designsystem.components.FigureStrip
+import com.stencilla.app.ui.designsystem.components.SectionHeader
+import com.stencilla.app.ui.designsystem.pressable
 import com.stencilla.app.ui.profile.components.*
-import com.stencilla.app.ui.theme.StencillaIcons
+import com.stencilla.app.ui.theme.BodyText
+import com.stencilla.app.ui.theme.heading
 
 /** Where each Profile control leads. */
 data class ProfileNavigation(
@@ -47,60 +60,60 @@ fun ProfileScreen(
 /** Stateless layout of the Profile tab. */
 @Composable
 fun ProfileContent(state: ProfileUiState, nav: ProfileNavigation, modifier: Modifier = Modifier) {
+    val profile = state.profile
     val preferences = listOf(
-        ProfileRowItem(StencillaIcons.Ruler, "Body & Fit") { nav.onOpenSection(ProfileSections.BODY) },
-        ProfileRowItem(StencillaIcons.Sparkle, "Style Preferences") { nav.onOpenSection(ProfileSections.STYLE) },
-        ProfileRowItem(StencillaIcons.Tag, "Occasions") { nav.onOpenSection(ProfileSections.OCCASIONS) },
-        ProfileRowItem(StencillaIcons.Droplet, "Color Preferences") { nav.onOpenSection(ProfileSections.COLORS) },
+        ProfileRowItem("Body & Fit", profile.bodyAnswer()) { nav.onOpenSection(ProfileSections.BODY) },
+        ProfileRowItem("Style", profile.styleAnswer()) { nav.onOpenSection(ProfileSections.STYLE) },
+        ProfileRowItem("Occasions", profile.occasionsAnswer()) { nav.onOpenSection(ProfileSections.OCCASIONS) },
+        ProfileRowItem("Colours", profile.colorsAnswer()) { nav.onOpenSection(ProfileSections.COLORS) },
     )
     val settings = listOf(
-        ProfileRowItem(StencillaIcons.PersonCircle, "Account") { nav.onOpenSection(ProfileSections.ACCOUNT) },
-        ProfileRowItem(StencillaIcons.Sun, "Appearance", nav.toSettings),
-        ProfileRowItem(StencillaIcons.Lock, "Privacy", nav.toSettings),
-        ProfileRowItem(StencillaIcons.HelpCircle, "Help & Support") { nav.onOpenSection(ProfileSections.HELP) },
+        ProfileRowItem("Account", "Password, sign out, delete") { nav.onOpenSection(ProfileSections.ACCOUNT) },
+        ProfileRowItem("Appearance", when (state.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Same as the phone" }, nav.toSettings),
+        ProfileRowItem("Privacy", "What is kept, and where", nav.toSettings),
+        ProfileRowItem("Help & Support", "Photo tips, contact") { nav.onOpenSection(ProfileSections.HELP) },
     )
+    val name = profile.fullName?.takeIf { it.isNotBlank() } ?: profile.email?.substringBefore("@") ?: "Your profile"
+    // the longest word has to fit on the line
+    val nameSize = (72 * 9 / name.split(" ").maxOf { it.length }.coerceAtLeast(1)).coerceIn(30, 72)
+    val wears = state.items.sumOf { it.wearCount }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize().background(SColors.ProfileBg),
-        contentPadding = PaddingValues(bottom = 80.dp),
-    ) {
+    LazyColumn(modifier.fillMaxSize().background(SColors.BgPage), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
-            TabHeader(
-                title = "Profile",
-                subtitle = "Your style. Your space.",
-                titleColor = SColors.ProfileBrand,
-                titleSize = 22.sp,
-                subtitleSize = 11.sp,
-                subtitleGap = 3,
+            Text(
+                name, style = heading(nameSize).copy(lineHeight = (nameSize * .95f).sp, letterSpacing = (-.055).em), color = SColors.G1,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 30.dp).semantics { heading() },
             )
-        }
-        item {
-            UserCard(
-                name = state.fullName?.takeIf { it.isNotBlank() } ?: state.email?.substringBefore("@") ?: "Your profile",
-                subtitle = state.email.orEmpty(),
-                onEdit = { nav.onOpenSection(ProfileSections.EDIT) },
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-        item {
-            StyleIdentity(
-                chips = state.styleChips().ifEmpty { listOf("Set your style") },
-                onViewDetails = { nav.onOpenSection(ProfileSections.STYLE) },
-                onChip = { nav.onOpenSection(ProfileSections.STYLE) },
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-        item { SettingsGroup("Preferences", preferences); Spacer(Modifier.height(16.dp)) }
-        item {
-            WardrobeInsightsCard(state.items, onViewAll = nav.toCloset)
-            Spacer(Modifier.height(16.dp))
-        }
-        state.suggestion?.takeIf { state.items.isNotEmpty() }?.let {
-            item {
-                AiSuggestionCard(it, onClick = nav.toCloset)
-                Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(start = SSpace.ScreenH, bottom = 6.dp, end = SSpace.ScreenH),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(profile.email.orEmpty(), style = BodyText, color = SColors.G3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Box(Modifier.heightIn(min = 48.dp).pressable(SShapes.Card, { nav.onOpenSection(ProfileSections.EDIT) }), contentAlignment = Alignment.Center) {
+                    Text("Edit profile", style = BodyText, color = SColors.G1, textDecoration = TextDecoration.Underline)
+                }
             }
         }
-        item { SettingsGroup("Settings", settings) }
+        item {
+            ColorBar(state.items)
+            FigureStrip(
+                listOf(
+                    "${state.items.size}" to "pieces",
+                    "$wears" to "times worn",
+                    (if (state.items.isEmpty()) "–" else "%.1f".format(wears.toFloat() / state.items.size)) to "wears each",
+                ),
+            )
+        }
+        item { ProfileRows(preferences, Modifier.padding(bottom = 24.dp)) }
+        item { WardrobeInsights(state.items, onViewAll = nav.toCloset) }
+        state.suggestion?.takeIf { state.items.isNotEmpty() }?.let {
+            item { AiSuggestionCard(it, onClick = nav.toCloset, Modifier.padding(top = 24.dp)) }
+        }
+        item {
+            SectionHeader("Settings", Modifier.padding(top = 28.dp, bottom = 8.dp))
+            HorizontalDivider(Modifier.padding(horizontal = SSpace.ScreenH), color = SColors.G1)
+            ProfileRows(settings)
+        }
     }
 }

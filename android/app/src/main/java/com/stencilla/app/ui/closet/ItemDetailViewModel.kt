@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -24,7 +25,21 @@ class ItemDetailViewModel @Inject constructor(
     val item: StateFlow<ClothingItemEntity?> = _item.asStateFlow()
 
     init {
-        viewModelScope.launch { _item.value = repository.getItem(checkNotNull(savedState["itemId"])) }
+        val id: String = checkNotNull(savedState["itemId"])
+        viewModelScope.launch {
+            // Only the photo is followed: it may be cut out while the page is open, and what is typed here must stay.
+            repository.observeItems().collect { items ->
+                val stored = items.firstOrNull { it.id == id } ?: return@collect
+                _item.update { it?.copy(localImagePath = stored.localImagePath) ?: stored }
+            }
+        }
+    }
+
+    fun otherPhoto(item: ClothingItemEntity) = repository.otherPhoto(item)
+
+    fun switchPhoto(item: ClothingItemEntity) {
+        val other = otherPhoto(item) ?: return
+        viewModelScope.launch { repository.setPhoto(item.id, other) }
     }
 
     /** Every change is saved at once, also when the user leaves right after making it. */

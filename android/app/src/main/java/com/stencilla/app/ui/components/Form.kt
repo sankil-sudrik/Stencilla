@@ -16,7 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
+import com.stencilla.app.ui.theme.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -26,15 +26,14 @@ import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.theme.OnBrand
 import com.stencilla.app.ui.theme.StencillaIcons
 
-/** Back arrow and serif title, same look as the Profile tab header. */
+/** Back arrow and page title. */
 @Composable
 fun SubPageHeader(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
             Icon(StencillaIcons.ChevronRight, "Back", tint = SColors.G3, modifier = Modifier.size(18.dp).rotate(180f))
         }
-        Text(title.uppercase(), fontFamily = FontFamily.Serif, fontSize = 18.sp, fontWeight = FontWeight.Medium,
-            color = SColors.ProfileBrand, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+        Text(title, style = heading(26), color = SColors.G1, modifier = Modifier.weight(1f))
         action()
     }
 }
@@ -42,7 +41,7 @@ fun SubPageHeader(title: String, onBack: () -> Unit, action: @Composable () -> U
 @Composable
 fun FormCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(SColors.Surface).padding(14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(SColors.Surface).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
     )
@@ -72,7 +71,7 @@ fun Field(
         isError = error != null,
         supportingText = error?.let { { Text(it, fontSize = 11.sp) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Text),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(3.dp),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SColors.ProfileBrand, focusedLabelColor = SColors.ProfileBrand, unfocusedBorderColor = SColors.G6, cursorColor = SColors.ProfileBrand),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -102,9 +101,9 @@ private fun Chips(title: String, options: List<ChipOption>, isSelected: (String)
             options.forEach { o ->
                 val sel = isSelected(o.value)
                 Row(
-                    Modifier.clip(RoundedCornerShape(999.dp))
+                    Modifier.clip(RoundedCornerShape(3.dp))
                         .background(if (sel) SColors.ProfileBrand else SColors.Surface)
-                        .border(1.dp, if (sel) SColors.ProfileBrand else SColors.G6, RoundedCornerShape(999.dp))
+                        .border(1.dp, if (sel) SColors.ProfileBrand else SColors.G6, RoundedCornerShape(3.dp))
                         .toggleable(sel) { onSelect(o.value) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -121,7 +120,7 @@ private fun Chips(title: String, options: List<ChipOption>, isSelected: (String)
 @Composable
 fun SaveButton(text: String, isSaving: Boolean, onClick: () -> Unit) {
     Button(
-        onClick = onClick, enabled = !isSaving, shape = RoundedCornerShape(999.dp),
+        onClick = onClick, enabled = !isSaving, shape = RoundedCornerShape(3.dp),
         colors = ButtonDefaults.buttonColors(containerColor = SColors.ProfileBrand, contentColor = OnBrand),
         modifier = Modifier.fillMaxWidth().height(48.dp),
     ) {
@@ -136,7 +135,7 @@ fun ExpandableRow(label: String, trailing: @Composable () -> Unit = {}, content:
     var open by rememberSaveable(label) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp))
                 .clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }
                 .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }.heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),

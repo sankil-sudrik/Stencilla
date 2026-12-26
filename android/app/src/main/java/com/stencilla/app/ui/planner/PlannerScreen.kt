@@ -8,27 +8,37 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import coil.compose.AsyncImage
-import com.stencilla.app.data.repository.pictureFor
-import java.io.File
+import com.stencilla.app.data.local.db.lookName
+import com.stencilla.app.data.repository.lookFor
+import com.stencilla.app.ui.components.OutfitPicture
+import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.designsystem.SSpace
+import com.stencilla.app.ui.theme.StencillaIcons
+import com.stencilla.app.ui.designsystem.components.ActionStrip
+import com.stencilla.app.ui.designsystem.components.InkIconButton
+import com.stencilla.app.ui.designsystem.components.SectionHeader
+import com.stencilla.app.ui.designsystem.components.StripAction
+import com.stencilla.app.ui.designsystem.pressable
+import com.stencilla.app.ui.planner.components.*
+import com.stencilla.app.ui.theme.BodyText
+import com.stencilla.app.ui.theme.heading
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
-import com.stencilla.app.ui.designsystem.SColors
-import com.stencilla.app.ui.designsystem.SShapes
-import com.stencilla.app.ui.designsystem.components.TabHeader
-import com.stencilla.app.ui.designsystem.components.SectionHeader
-import com.stencilla.app.ui.planner.components.*
 
 /** Stateful entry point. */
 @Composable
@@ -42,16 +52,28 @@ fun PlannerScreen(
     // A day shows one plan: the first one that has an outfit, if any
     fun eventOn(day: LocalDate) = allEvents.filter { it.eventDate == day.toString() }
         .let { onDay -> onDay.firstOrNull { !it.plannedOutfitIds.isNullOrBlank() } ?: onDay.firstOrNull() }
-    fun pictureOn(day: LocalDate): File? = state.looks.pictureFor(eventOn(day)?.plannedOutfitIds, day)
-    val selectedEvent = eventOn(selected)
-    val picture = pictureOn(selected)
-    val isPlanningOutfit = selectedEvent != null && state.outfitPlanningEventId == selectedEvent.id
+
+    // The clothes planned for a day, drawn if there is a picture of them; without a plan, the look made that day
+    fun dayLook(day: LocalDate): DayLook {
+        val event = eventOn(day)
+        val look = state.looks.lookFor(event?.plannedOutfitIds, day)
+        val pieces = event?.plannedOutfitIds.orEmpty().split(",").mapNotNull { state.pieces[it.trim()] }.ifEmpty { look?.pieces.orEmpty() }
+        return DayLook(
+            date = day,
+            label = dayLabel(day, today),
+            look = if (look != null || pieces.isNotEmpty()) lookName(pieces, event?.occasion ?: look?.outfit?.occasion) else null,
+            plan = event?.let { listOfNotNull(it.title, it.eventTime).joinToString(", ") },
+            isPlanning = event != null && state.outfitPlanningEventId == event.id,
+            picture = look?.picture,
+            pieces = pieces,
+        )
+    }
 
     var addPlanOn by remember { mutableStateOf<LocalDate?>(null) }
     var planningTrip by remember { mutableStateOf(false) }
     var showUpcoming by remember { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
-    var showPicture by remember { mutableStateOf(false) }
+    var showLook by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     LaunchedEffect(state.snackMessage) {
@@ -61,45 +83,26 @@ fun PlannerScreen(
         }
     }
 
-    // The full-look picture of a day, then the photos of the clothes planned for it in the order they were chosen
-    fun photosOn(day: LocalDate): List<File> = listOfNotNull(pictureOn(day)) +
-        eventOn(day)?.plannedOutfitIds.orEmpty().split(",").mapNotNull { state.photos[it.trim()] }
-
-    val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val dayPlans = (0..3).map { i ->
-        val d = today.plusDays(i.toLong())
-        val ev = eventOn(d)
-        DayPlan(
-            label = when (d) {
-                today -> "Today"
-                today.plusDays(1) -> "Tomorrow"
-                else -> d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-            },
-            event = ev?.title,
-            time = ev?.eventTime,
-            onClick = {
-                viewModel.selectDate(d.toString())
-                if (ev == null) addPlanOn = d
-            },
-        )
-    }
+    // The coming seven days or, for a day outside them, the week it is in
+    val weekStart = if (selected in today..today.plusDays(6)) today else selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     PlannerContent(
-        monthTitle = selected.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + selected.year,
-        weekDates = (0..6).map { weekStart.plusDays(it.toLong()) },
-        monthDays = (1..selected.lengthOfMonth()).map { selected.withDayOfMonth(it) },
+        week = (0..6L).map { dayLook(weekStart.plusDays(it)) },
+        month = (1..selected.lengthOfMonth()).map { dayLook(selected.withDayOfMonth(it)) },
         selected = selected,
-        photosOn = ::photosOn,
-        eventTitle = selectedEvent?.title ?: if (picture != null) "Your look" else "No plans yet",
-        eventSubtitle = if (isPlanningOutfit) "Planning your outfit…" else selected.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH) +
-            (selectedEvent?.eventTime?.let { " · $it" } ?: ""),
-        hasEvent = (selectedEvent != null || picture != null) && !isPlanningOutfit,
-        dayPlans = dayPlans,
+        planCount = state.upcomingEvents.size,
         onSelectDate = { viewModel.selectDate(it.toString()) },
-        onEventClick = { if (picture != null) showPicture = true else selectedEvent?.let { viewModel.planOutfitForEvent(it.id) } },
+        onOpenDay = { day ->
+            val event = eventOn(day.date)
+            when {
+                day.hasLook -> showLook = true
+                event != null -> viewModel.planOutfitForEvent(event.id)
+                else -> addPlanOn = day.date
+            }
+        },
         onPlanTrip = { planningTrip = true; addPlanOn = selected },
-        onViewAllEvents = { showUpcoming = true },
-        onViewCalendar = { showCalendar = true },
+        onViewAllPlans = { showUpcoming = true },
+        onPickDate = { showCalendar = true },
         onAddPlan = { addPlanOn = selected },
     )
 
@@ -119,25 +122,26 @@ fun PlannerScreen(
     if (showUpcoming) {
         UpcomingPlansSheet(
             events = state.upcomingEvents,
-            pictureOf = { state.looks.pictureFor(it.plannedOutfitIds ?: return@UpcomingPlansSheet null, LocalDate.now()) },
+            pictureOf = { state.looks.lookFor(it.plannedOutfitIds ?: return@UpcomingPlansSheet null, today)?.picture },
             onOpen = { viewModel.selectDate(it.eventDate); showUpcoming = false },
             onDelete = viewModel::deleteEvent,
             onDismiss = { showUpcoming = false },
         )
     }
-    if (showPicture && picture != null) {
+    val openDay = dayLook(selected)
+    if (showLook && openDay.hasLook) {
         AlertDialog(
-            onDismissRequest = { showPicture = false },
-            title = { Text(selectedEvent?.title ?: "Your look") },
+            onDismissRequest = { showLook = false },
+            title = { Text(openDay.plan ?: openDay.look ?: "Your look") },
             text = {
-                AsyncImage(
-                    model = picture, contentDescription = "Picture of the full outfit", contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(SShapes.Card),
+                OutfitPicture(
+                    openDay.picture, openDay.pieces, "Picture of the full outfit",
+                    Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(SShapes.Card), inset = 12.dp, back = SColors.PlannerPhotoBg,
                 )
             },
-            confirmButton = { TextButton({ showPicture = false }) { Text("Close") } },
-            dismissButton = selectedEvent?.let { event ->
-                { TextButton({ showPicture = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose other clothes") } }
+            confirmButton = { TextButton({ showLook = false }) { Text("Close") } },
+            dismissButton = eventOn(selected)?.let { event ->
+                { TextButton({ showLook = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose other clothes") } }
             },
         )
     }
@@ -151,70 +155,54 @@ fun PlannerScreen(
 }
 
 /** Stateless layout of the Planner tab. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlannerContent(
-    monthTitle: String,
-    weekDates: List<LocalDate>,
-    monthDays: List<LocalDate>,
+    week: List<DayLook>,
+    month: List<DayLook>,
     selected: LocalDate,
-    photosOn: (LocalDate) -> List<File>,
-    eventTitle: String,
-    eventSubtitle: String,
-    hasEvent: Boolean,
-    dayPlans: List<DayPlan>,
+    planCount: Int,
     onSelectDate: (LocalDate) -> Unit,
-    onEventClick: () -> Unit,
+    onOpenDay: (DayLook) -> Unit,
     onPlanTrip: () -> Unit,
-    onViewAllEvents: () -> Unit,
-    onViewCalendar: () -> Unit,
+    onViewAllPlans: () -> Unit,
+    onPickDate: () -> Unit,
     onAddPlan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().background(SColors.PlannerBg)) {
-        TabHeader(
-            title = "Planner",
-            subtitle = "Plan ahead. Look effortless.",
-            titleColor = SColors.PlannerBrand,
-            titleSize = 24.sp,
-            subtitleSize = 12.sp,
-            subtitleGap = 4,
-            modifier = Modifier.background(SColors.PlannerHeaderBg),
-        )
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 80.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            item { WeekCalendar(monthTitle, weekDates, selected, onSelectDate) }
-            item {
-                // SectionHeader carries its own 18dp side padding; the list already has 20dp
-                SectionHeader(
-                    "Upcoming", actionLabel = "View all", onAction = onViewAllEvents,
-                    horizontalPadding = 0.dp, actionFontSize = 11.sp, actionColor = SColors.G3,
-                )
-                Spacer(Modifier.height(10.dp))
-                UpcomingEventCard(
-                    title = eventTitle,
-                    subtitle = eventSubtitle,
-                    outfitImage = photosOn(selected).firstOrNull(),
-                    accessoryImages = photosOn(selected).drop(1).take(4),
-                    onClick = onEventClick,
-                    enabled = hasEvent,
-                )
-            }
-            item { PlanYourDay(dayPlans, onAdd = onAddPlan) }
-            item { TripPlannerBanner(onPlanTrip) }
-            item {
-                SectionHeader(
-                    "Outfit calendar", actionLabel = "View all", onAction = onViewCalendar,
-                    horizontalPadding = 0.dp, actionFontSize = 11.sp, actionColor = SColors.G3,
-                )
+    LazyColumn(modifier.fillMaxSize().background(SColors.PlannerBg), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item {
+            // wraps on a narrow screen or with large text
+            FlowRow(
+                Modifier.fillMaxWidth().padding(start = SSpace.ScreenH, end = 8.dp, top = 14.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
-                    "See your looks", fontSize = 11.sp, color = SColors.G3,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                    "Week", style = heading(78).copy(lineHeight = 78.sp, letterSpacing = (-.05).em), color = SColors.G1,
+                    maxLines = 1, softWrap = false, modifier = Modifier.semantics { heading() },
                 )
-                OutfitCalendarStrip(monthDays, selected, { photosOn(it).firstOrNull() }, onSelectDate)
+                Row(Modifier.align(Alignment.Bottom), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.heightIn(min = 48.dp).pressable(SShapes.Card, onPlanTrip), contentAlignment = Alignment.Center) {
+                        Text("Pack for a trip", style = BodyText, color = SColors.G1, textDecoration = TextDecoration.Underline)
+                    }
+                    InkIconButton(StencillaIcons.Plus, "Add a plan", onAddPlan)
+                }
             }
+        }
+        item { WeekRows(week, selected, onSelectDate, onOpenDay) }
+        item {
+            ActionStrip(
+                listOf(
+                    StripAction("Add a plan", StencillaIcons.Plus, onClick = onAddPlan),
+                    StripAction("All plans", StencillaIcons.Notepad, if (planCount == 0) "None yet" else "$planCount coming up", onViewAllPlans),
+                    StripAction("Pick a date", StencillaIcons.Calendar, onClick = onPickDate),
+                ),
+                Modifier.padding(vertical = 24.dp),
+            )
+        }
+        item {
+            SectionHeader("Your looks in " + selected.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + selected.year, Modifier.padding(bottom = 12.dp))
+            OutfitCalendarStrip(month, selected, onSelectDate)
         }
     }
 }

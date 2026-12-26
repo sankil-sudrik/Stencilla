@@ -3,19 +3,44 @@ package com.stencilla.app.ui.closet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.ui.closet.components.*
 import com.stencilla.app.ui.designsystem.SColors
-import com.stencilla.app.ui.designsystem.components.InfoCard
+import com.stencilla.app.ui.designsystem.SSpace
+import com.stencilla.app.ui.designsystem.components.ActionStrip
+import com.stencilla.app.ui.designsystem.components.FigureStrip
+import com.stencilla.app.ui.designsystem.components.InkButton
 import com.stencilla.app.ui.designsystem.components.SectionHeader
+import com.stencilla.app.ui.designsystem.components.StripAction
+import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.StencillaIcons
+import com.stencilla.app.ui.theme.heading
 
 private val FILTERS = listOf("All", "Tops", "Bottoms", "Dresses", "Outers", "Shoes", "Bags", "Accessories")
+
+private class ShelfOf(val name: String, val height: Dp, val items: List<ClothingItemEntity>)
+
+private fun shelves(items: List<ClothingItemEntity>): List<ShelfOf> {
+    val upper = items.filter { it.category in setOf("outerwear", "top") }.sortedBy { it.category }
+    val dresses = items.filter { it.category == "dress" }
+    val bottoms = items.filter { it.category == "bottom" }
+    return listOf(
+        ShelfOf("Outers and tops", 168.dp, upper),
+        ShelfOf("Dresses", 176.dp, dresses),
+        ShelfOf("Bottoms", 176.dp, bottoms),
+        ShelfOf("Shoes and extras", 110.dp, items - (upper + dresses + bottoms).toSet()),
+    ).filter { it.items.isNotEmpty() }
+}
 
 /** Stateful entry point. */
 @Composable
@@ -26,66 +51,57 @@ fun ClosetScreen(
     onNavigateToSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val recent = state.allItems.sortedByDescending { it.createdAt }.take(4)
+    val shelves = remember(state.filteredItems) { shelves(state.filteredItems) }
+    val recent = remember(state.allItems) { state.allItems.sortedByDescending { it.createdAt }.take(4) }
+    val selected = (state.filteredItems + recent).firstOrNull { it.id == selectedId } ?: shelves.firstOrNull()?.items?.first()
+    val select = { item: ClothingItemEntity -> if (item.id == selected?.id) onOpenItem(item.id) else selectedId = item.id }
 
-    val smart = (state.smartCategories.takeIf { it.isNotEmpty() }?.map { it.label to it.count }
-        ?: listOf("Workwear" to 0, "Casual" to 0, "Party" to 0, "Ethnic" to 0))
-        .map { (label, count) -> SmartCategoryItem(iconFor(label), label, count) }
-
-    val filterActive = state.activeFilter != "All" || state.searchQuery.isNotBlank()
+    val smart = state.smartCategories.takeIf { it.isNotEmpty() }?.map { it.label to it.count } ?: listOf("Workwear" to 0, "Casual" to 0, "Party" to 0, "Ethnic" to 0)
     val reset = { viewModel.onSearchQuery(""); viewModel.selectFilter("All") }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(SColors.PlannerBg)) {
-            ClosetHeader(
-                query = state.searchQuery,
-                onQueryChange = viewModel::onSearchQuery,
-                filters = FILTERS,
-                activeFilter = state.activeFilter,
-                onFilter = viewModel::selectFilter,
-                filterActive = filterActive,
-                onResetFilters = reset,
-                onBell = onNavigateToSettings,
-            )
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 100.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                item {
-                    when {
-                        state.allItems.isEmpty() -> InfoCard(
-                            StencillaIcons.Hanger, "Your closet is empty",
-                            "Tap + to photograph your first piece. Outfits are built from the clothes you add here.",
-                            horizontalPadding = 0.dp,
-                        )
-                        state.filteredItems.isEmpty() -> InfoCard(
-                            StencillaIcons.Search, "Nothing matches", "Try another word or filter.", horizontalPadding = 0.dp,
-                        )
-                        else -> ClothingGrid(state.filteredItems, onOpenItem)
+    Column(Modifier.fillMaxSize().background(SColors.BgPage)) {
+        ClosetHeader(
+            query = state.searchQuery, onQueryChange = viewModel::onSearchQuery,
+            filters = FILTERS, activeFilter = state.activeFilter, onFilter = viewModel::selectFilter,
+            onSettings = onNavigateToSettings, onAddItem = onAddItem,
+        )
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            when {
+                state.allItems.isEmpty() -> item {
+                    Message("Your closet is empty", "Photograph your first piece. Outfits are built from the clothes you add here.") {
+                        InkButton("Add clothes", onAddItem)
                     }
                 }
-                item { WardrobeOverviewCard(state.totalCount, state.outfitCount, state.utilizationPct) }
-                item {
-                    SectionHeader(
-                        "Smart categories", actionLabel = "View all", onAction = reset,
-                        horizontalPadding = 0.dp, actionFontSize = 11.sp, actionColor = SColors.G3,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    SmartCategoriesRow(smart, onClick = { viewModel.selectSmartCategory(it.label) })
+                state.filteredItems.isEmpty() -> item {
+                    Message("Nothing matches", "Try another word or filter.") { InkButton("Show everything", reset, outlined = true) }
                 }
-                if (recent.isNotEmpty()) item {
-                    SectionHeader(
-                        "Recently added", actionLabel = "View all", onAction = reset,
-                        horizontalPadding = 0.dp, actionFontSize = 11.sp, actionColor = SColors.G3,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    RecentlyAddedRow(recent, onOpenItem)
-                }
+                else -> items(shelves, key = { it.name }) { Shelf(it.name, it.items, it.height, selected?.id, select, Modifier.padding(bottom = 20.dp)) }
             }
+            item {
+                SectionHeader("Smart categories", Modifier.padding(top = 8.dp, bottom = 8.dp), actionLabel = "View all", onAction = reset)
+                ActionStrip(smart.map { (label, count) -> StripAction(label, iconFor(label), count.toString()) { viewModel.selectSmartCategory(label) } })
+            }
+            item {
+                SectionHeader("Wardrobe overview", Modifier.padding(top = 28.dp, bottom = 12.dp))
+                FigureStrip(listOf("${state.totalCount}" to "items", "${state.outfitCount}" to "outfits", "${state.utilizationPct}%" to "worn so far"))
+            }
+            if (recent.isNotEmpty()) item { Shelf("Recently added", recent, 110.dp, selected?.id, select, Modifier.padding(top = 28.dp)) }
         }
-        AddItemFab(onAddItem, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 90.dp))
+        if (selected != null) SelectedPiece(selected, onOpen = { onOpenItem(selected.id) })
+    }
+}
+
+@Composable
+private fun Message(title: String, text: String, action: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = SSpace.ScreenH, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, style = heading(26), color = SColors.G1, textAlign = TextAlign.Center)
+        Text(text, style = BodyText, color = SColors.G3, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+        action()
     }
 }
 

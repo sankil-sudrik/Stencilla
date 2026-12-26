@@ -61,12 +61,12 @@ fun OutfitHistoryScreen(onBack: () -> Unit, viewModel: OutfitHistoryViewModel = 
             ) {
                 items(looks, key = { it.outfit.id }) { (o, images) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SColors.Surface).padding(12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(SColors.Surface).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         RemoteImage(
                             model = images.firstOrNull(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(3.dp),
                             placeholder = SColors.Placeholder1,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp, 84.dp),

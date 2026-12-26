@@ -71,7 +71,7 @@ fun AuthScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(3.dp))
                     .background(StencillaLightGray),
             ) {
                 listOf("Sign In" to true, "Create Account" to false).forEach { (label, value) ->
@@ -79,7 +79,7 @@ fun AuthScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(3.dp))
                             .background(if (selected) StencillaTerracotta else StencillaLightGray)
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
@@ -157,7 +157,7 @@ fun AuthScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(3.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = StencillaTerracotta),
             ) {
                 if (uiState.isLoading) {
@@ -205,7 +205,7 @@ private fun StencillaTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(3.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = StencillaTerracotta,
             focusedLabelColor  = StencillaTerracotta,

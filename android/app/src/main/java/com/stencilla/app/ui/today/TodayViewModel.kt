@@ -11,6 +11,8 @@ import com.stencilla.app.data.repository.UserRepository
 import com.stencilla.app.data.repository.OutfitLook
 import com.stencilla.app.util.ApiErrorParser
 import com.stencilla.app.data.local.db.ClothingItemDao
+import com.stencilla.app.data.local.db.OutfitEntity
+import com.stencilla.app.data.local.db.lookName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -31,8 +33,12 @@ data class TodayUiState(
     val outfitReasoning: String? = null,
     val outfitFactors: List<OutfitFactorDto> = emptyList(),
     val stylistReply: String? = null,
+    val plannedToday: Set<String> = emptySet(),   // the clothes of each plan for today, as in [OutfitEntity.itemIds]
     val error: String? = null,
-)
+) {
+    /** The newest look that can still be shown: its clothes may have been deleted since. */
+    val look: OutfitLook? get() = looks.firstOrNull { it.picture != null || it.pieces.isNotEmpty() }
+}
 
 @HiltViewModel
 class TodayViewModel @Inject constructor(
@@ -60,6 +66,12 @@ class TodayViewModel @Inject constructor(
         }
         viewModelScope.launch {
             outfitRepo.observeLooks().collect { list -> _uiState.update { it.copy(looks = list) } }
+        }
+        viewModelScope.launch {
+            plannerRepo.observeAll().collect { plans ->
+                val today = LocalDate.now().toString()
+                _uiState.update { s -> s.copy(plannedToday = plans.filter { it.eventDate == today }.mapNotNull { it.plannedOutfitIds }.toSet()) }
+            }
         }
         viewModelScope.launch {
             val ctx = plannerRepo.upcomingEventContext()
@@ -115,6 +127,19 @@ class TodayViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update { it.copy(isGenerating = false, error = ApiErrorParser.messageFor(e)) }
             }
+        }
+    }
+
+    /** Puts the look on screen into the planner for today. */
+    fun wearToday() {
+        val look = _uiState.value.look ?: return
+        if (look.outfit.itemIds in _uiState.value.plannedToday) return
+        _uiState.update { it.copy(plannedToday = it.plannedToday + look.outfit.itemIds) }
+        viewModelScope.launch {
+            plannerRepo.create(
+                lookName(look.pieces, look.outfit.occasion), LocalDate.now().toString(), eventTime = null, look.outfit.occasion, dressCode = null,
+                notes = null, isTrip = false, tripEndDate = null, plannedOutfitIds = look.outfit.itemIds,
+            )
         }
     }
 

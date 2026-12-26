@@ -245,7 +245,7 @@ fun OutfitScreen(
                         model = it,
                         contentDescription = result.avatarDescription ?: "Picture of the full outfit",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(16.dp)),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(3.dp)),
                     )
                 } ?: Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = viewModel::drawFullLook, enabled = !state.isDrawing, modifier = Modifier.fillMaxWidth()) {
@@ -285,7 +285,7 @@ fun OutfitScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(110.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
+                                    .clip(RoundedCornerShape(3.dp)),
                             )
                             Text(
                                 (item.category ?: "Item").replaceFirstChar { it.uppercase() },
@@ -389,14 +389,14 @@ private fun AnchorThumbnail(
     onClick: () -> Unit,
 ) {
     val borderModifier = if (isSelected) {
-        Modifier.border(2.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(10.dp))
+        Modifier.border(2.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(3.dp))
     } else {
         Modifier
     }
     Box(
         modifier = Modifier
             .size(72.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(3.dp))
             .then(borderModifier)
             .clickable(onClick = onClick),
     ) {

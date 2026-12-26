@@ -2,6 +2,8 @@ package com.stencilla.app.data.repository
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -40,16 +42,16 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class OutfitLook(val outfit: OutfitEntity, val images: List<File>, val picture: File? = null)
+data class OutfitLook(val outfit: OutfitEntity, val images: List<File>, val picture: File? = null, val pieces: List<ClothingItemEntity> = emptyList())
 
-/** The picture to show for a day: of the clothes planned for it or, with nothing planned, the newest one made that day. */
-fun List<OutfitLook>.pictureFor(plannedIds: String?, day: LocalDate): File? {
+/** The look with a picture to show for a day: of the clothes planned for it or, with nothing planned, the newest one made that day. */
+fun List<OutfitLook>.lookFor(plannedIds: String?, day: LocalDate): OutfitLook? {
     fun ids(s: String) = s.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     val planned = ids(plannedIds.orEmpty())
     return firstOrNull { look ->
         look.picture != null && if (planned.isNotEmpty()) ids(look.outfit.itemIds) == planned
         else Instant.ofEpochMilli(look.outfit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() == day
-    }?.picture
+    }
 }
 
 @Singleton
@@ -82,7 +84,8 @@ class OutfitRepository @Inject constructor(
         val closet = items.associateBy { it.id }
         outfits.map { outfit ->
             val picture = picture(outfit.id)
-            OutfitLook(outfit, listOfNotNull(picture) + outfit.pieces(closet).map { File(it.localImagePath) }.filter { it.exists() }, picture)
+            val pieces = outfit.pieces(closet)
+            OutfitLook(outfit, listOfNotNull(picture) + pieces.map { File(it.localImagePath) }.filter { it.exists() }, picture, pieces)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -128,7 +131,10 @@ class OutfitRepository @Inject constructor(
             .size(500).precision(Precision.EXACT).allowHardware(false).build()
         val bitmap = context.imageLoader.execute(request).drawable?.toBitmap() ?: error("A clothing photo could not be opened.")
         val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        // JPEG has no transparency: a cut-out piece would get a black background.
+        val onWhite = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        Canvas(onWhite).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
+        onWhite.compress(Bitmap.CompressFormat.JPEG, 85, out)
         return MultipartBody.Part.createFormData("images", "${item.id}.jpg", out.toByteArray().toRequestBody("image/jpeg".toMediaType()))
     }
 

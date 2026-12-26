@@ -54,7 +54,7 @@ fun StyleNotesScreen(
                 onClick = { showAddSheet = true },
                 containerColor = StencillaTerracotta,
                 contentColor = OnBrand,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(3.dp),
             ) {
                 Icon(Icons.Outlined.Edit, contentDescription = "New Note")
             }
@@ -131,7 +131,7 @@ private fun StyleNoteCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(3.dp),
         colors = CardDefaults.cardColors(containerColor = StencillaCardWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
@@ -173,7 +173,7 @@ private fun StyleNoteCard(
                     tagList.take(4).forEach { tag ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(StencillaTerracottaLight)
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {
@@ -208,7 +208,7 @@ private fun NoteEditorSheet(
             OutlinedTextField(
                 value = title, onValueChange = { title = it },
                 label = { Text("Title") }, modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(3.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = StencillaTerracotta,
                     focusedLabelColor = StencillaTerracotta,
@@ -219,7 +219,7 @@ private fun NoteEditorSheet(
                 value = body, onValueChange = { body = it },
                 label = { Text("Notes (optional)") },
                 modifier = Modifier.fillMaxWidth().height(120.dp),
-                maxLines = 6, shape = RoundedCornerShape(12.dp),
+                maxLines = 6, shape = RoundedCornerShape(3.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = StencillaTerracotta,
                     focusedLabelColor = StencillaTerracotta,
@@ -229,7 +229,7 @@ private fun NoteEditorSheet(
             OutlinedTextField(
                 value = tags, onValueChange = { tags = it },
                 label = { Text("Tags (comma-separated, e.g. minimal,summer)") },
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(3.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = StencillaTerracotta,
                     focusedLabelColor = StencillaTerracotta,
@@ -239,12 +239,12 @@ private fun NoteEditorSheet(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
                     onClick = onDismiss, modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(3.dp),
                     border = ButtonDefaults.outlinedButtonBorder.copy(),
                 ) { Text("Cancel", color = StencillaGray) }
                 Button(
                     onClick = { if (title.isNotBlank()) onSave(title, body.takeIf { it.isNotBlank() }, tags.takeIf { it.isNotBlank() }) },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(3.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = StencillaTerracotta),
                 ) { Text("Save", color = OnBrand) }
             }
