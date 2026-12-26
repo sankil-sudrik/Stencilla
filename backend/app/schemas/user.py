@@ -53,6 +53,8 @@ class ProfileUpdate(BaseModel):
     top_size: str | None = Field(default=None, max_length=20)
     bottom_size: str | None = Field(default=None, max_length=20)
     preferred_bottom_fit: str | None = Field(default=None, max_length=40)
+    work_dress_code: str | None = Field(default=None, max_length=40)
+    work_days: str | None = Field(default=None, max_length=40)  # "mon,tue,wed"
     shoe_size: str | None = Field(default=None, max_length=20)
     undertone: str | None = Field(default=None, max_length=40)
     hair_color: str | None = Field(default=None, max_length=40)

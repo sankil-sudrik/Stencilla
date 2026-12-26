@@ -78,7 +78,7 @@ fun TodayContent(
         QuickAction("Create\nOutfit", StencillaIcons.Shirt, nav.toOutfit, primary = true),
         QuickAction("AI Stylist", StencillaIcons.Sparkle, { askFocus.requestFocus() }),
         QuickAction("Style\nNotes", StencillaIcons.Notepad, nav.toStyleNotes),
-        QuickAction("Weather\nAware", StencillaIcons.CloudRain, onRefreshOutfit, loading = state.isGenerating),
+        QuickAction("New\nLook", StencillaIcons.WandSparkle, onRefreshOutfit, loading = state.isGenerating),
     )
     val latest = state.looks.firstOrNull()
     val placeholders = listOf(SColors.Placeholder1, SColors.Placeholder2, SColors.Placeholder3)

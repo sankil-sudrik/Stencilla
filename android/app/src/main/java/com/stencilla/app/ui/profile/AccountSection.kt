@@ -1,0 +1,134 @@
+package com.stencilla.app.ui.profile
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.stencilla.app.ui.components.FormCard
+import com.stencilla.app.ui.components.Heading
+import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.settings.AccountUiState
+import com.stencilla.app.ui.settings.SettingsViewModel
+
+private enum class AccountDialog { PASSWORD, DELETE }
+
+private const val MIN_PASSWORD = 8   // same limit as the backend
+
+/** Everything about the login itself; name, age and gender are under Edit profile. */
+@Composable
+internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val account by viewModel.account.collectAsState()
+    var dialog by remember { mutableStateOf<AccountDialog?>(null) }
+    val close = { dialog = null; viewModel.clearError() }
+    val context = LocalContext.current
+    val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
+
+    FormCard {
+        Heading("Sign-in")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Email", fontSize = 13.sp, color = SColors.G2)
+            Text(email ?: "–", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1)
+        }
+        TextButton(onClick = { dialog = AccountDialog.PASSWORD }, contentPadding = PaddingValues(0.dp)) {
+            Text("Change password", fontSize = 13.sp, color = SColors.ProfileBrand)
+        }
+    }
+    FormCard {
+        Heading("Your data")
+        Text("Your email, profile, plans and style notes are on our server. Clothing photos, closet and outfit history stay on this phone.", fontSize = 12.sp, color = SColors.G3)
+        TextButton(onClick = { dialog = AccountDialog.DELETE }, contentPadding = PaddingValues(0.dp)) {
+            Text("Delete account and all data", fontSize = 13.sp, color = SColors.Error)
+        }
+    }
+    OutlinedButton(
+        onClick = { viewModel.logout(onLoggedOut) }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = SShapes.Pill,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = SColors.G1),
+    ) { Text("Sign out", fontSize = 14.sp) }
+
+    when (dialog) {
+        AccountDialog.PASSWORD -> ChangePasswordDialog(
+            account,
+            onConfirm = { current, new ->
+                viewModel.changePassword(current, new) { close(); toast("Password changed. Other devices were signed out.") }
+            },
+            onDismiss = close,
+        )
+        AccountDialog.DELETE -> DeleteAccountDialog(
+            account,
+            onConfirm = { password ->
+                viewModel.deleteAccount(password) { close(); toast("Your account was deleted."); onLoggedOut() }
+            },
+            onDismiss = close,
+        )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun ChangePasswordDialog(state: AccountUiState, onConfirm: (String, String) -> Unit, onDismiss: () -> Unit) {
+    var current by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!state.isBusy) onDismiss() },
+        title = { Text("Change password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PasswordField("Current password", current) { current = it }
+                PasswordField("New password (at least $MIN_PASSWORD characters)", new) { new = it }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(current, new) },
+                enabled = !state.isBusy && current.isNotEmpty() && new.length >= MIN_PASSWORD,
+            ) { Text(if (state.isBusy) "Saving…" else "Change") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DeleteAccountDialog(state: AccountUiState, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!state.isBusy) onDismiss() },
+        title = { Text("Delete account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("This permanently deletes your account, plans and notes, and every clothing photo and outfit on this phone. It cannot be undone.")
+                PasswordField("Password", password) { password = it }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(password) },
+                enabled = !state.isBusy && password.isNotEmpty(),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(if (state.isBusy) "Deleting…" else "Delete") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

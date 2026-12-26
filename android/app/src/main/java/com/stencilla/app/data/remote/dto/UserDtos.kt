@@ -33,6 +33,8 @@ data class ProfileDto(
     @SerialName("top_size") val topSize: String? = null,
     @SerialName("bottom_size") val bottomSize: String? = null,
     @SerialName("preferred_bottom_fit") val preferredBottomFit: String? = null,
+    @SerialName("work_dress_code") val workDressCode: String? = null,
+    @SerialName("work_days") val workDays: String? = null, // "mon, tue, wed"
     @SerialName("shoe_size") val shoeSize: String? = null,
     val undertone: String? = null,
     @SerialName("hair_color") val hairColor: String? = null,

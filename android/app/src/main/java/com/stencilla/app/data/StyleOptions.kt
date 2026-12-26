@@ -1,6 +1,7 @@
 package com.stencilla.app.data
 
 import com.stencilla.app.ui.components.ChipOption
+import com.stencilla.app.ui.components.swatch
 
 /** Options whose stored value is the label in lower case with underscores. */
 private fun options(vararg labels: String) =
@@ -67,7 +68,6 @@ object StyleOptions {
         ChipOption("indo_western", "Indo-western"),
     )
     val preferredFits = listOf(ChipOption("slim", "Slim"), ChipOption("regular", "Regular"), ChipOption("relaxed", "Relaxed"), ChipOption("oversized", "Oversized"), ChipOption("tailored", "Tailored"))
-    val silhouettes = listOf(ChipOption("structured", "Structured"), ChipOption("straight", "Straight"), ChipOption("flowing", "Flowing"), ChipOption("layered", "Layered"), ChipOption("minimal", "Minimal"))
     val comfortPriorities = listOf(ChipOption("low", "Style first"), ChipOption("balanced", "Balanced"), ChipOption("high", "Comfort first"))
     val formalityPreferences = listOf(ChipOption("casual", "Casual"), ChipOption("smart_casual", "Smart casual"), ChipOption("polished", "Polished"), ChipOption("formal", "Formal"))
     val modestyPreferences = listOf(ChipOption("open", "More open"), ChipOption("balanced", "Balanced"), ChipOption("covered", "More covered"))
@@ -85,9 +85,11 @@ object StyleOptions {
     val metals = options("Gold", "Silver", "Rose gold", "Mixed", "None")
     val accessories = options("Watch", "Ring", "Necklace", "Earrings", "Bracelet", "Belt", "Sunglasses", "Glasses", "Hat / cap", "Scarf", "Tie", "Bag")
     val colors = words("Black", "White", "Grey", "Navy", "Blue", "Green", "Olive", "Brown", "Beige", "Cream", "Red", "Maroon", "Pink", "Purple", "Orange", "Yellow", "Gold", "Silver")
+        .map { it.copy(swatch = swatch(it.value)) }
     val patterns = options("Solid", "Striped", "Checked", "Floral", "Printed", "Polka dot", "Graphic", "Embroidered", "Textured")
     val materials = options("Cotton", "Linen", "Denim", "Wool", "Silk", "Leather", "Polyester", "Rayon", "Knit", "Fleece", "Suede", "Metal")
     val usualOccasions = options("Office", "Campus", "Meetings", "Parties", "Dates", "Weddings", "Festivals", "Gym", "Travel", "Errands", "At home")
+    val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").map { ChipOption(it.lowercase(), it) }
     val climates = options("Hot and dry", "Hot and humid", "Mild", "Cold", "Four seasons")
     val budgets = options("Budget", "Mid-range", "Premium", "Luxury")
 
@@ -103,6 +105,9 @@ object StyleOptions {
         else -> emptyList()
     }
     val itemFormalities = options("Casual", "Smart casual", "Business casual", "Formal", "Athletic", "Loungewear")
+    val conditions = options("New", "Good", "Worn", "Needs repair")
+    val availabilities = options("Available", "Unavailable", "Lent out")
+    val laundryStates = options("Clean", "To wash", "Drying", "Stored")
     val itemSeasons = options("All season", "Spring", "Summer", "Autumn", "Winter")
 
     val occasions = listOf(
@@ -116,7 +121,6 @@ object StyleOptions {
         ChipOption("date", "Date"),
         ChipOption("travel", "Travel"),
         ChipOption("college", "College"),
-        ChipOption("date_night", "Date night"),
     )
 
     val dressCodes = listOf(

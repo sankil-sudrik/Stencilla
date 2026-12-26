@@ -10,6 +10,8 @@ object Routes {
     const val PROFILE     = "profile"
     const val AVATAR      = "profile"    // alias - avatar is part of profile tab
     const val ADD_ITEM    = "add_item"
+    const val ITEM        = "item/{itemId}"
+    fun item(id: String) = "item/$id"
     const val VERIFIER    = "verifier"
     const val STYLE_NOTES = "style_notes"
     const val CREATE_OUTFIT = "create_outfit"

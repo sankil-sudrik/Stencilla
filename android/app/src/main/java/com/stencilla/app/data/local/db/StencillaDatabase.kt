@@ -91,6 +91,13 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE clothing_items ADD COLUMN colorPrimaryHex TEXT")
+        db.execSQL("ALTER TABLE clothing_items ADD COLUMN colorSecondaryHex TEXT")
+    }
+}
+
 @Database(
     entities = [
         ClothingItemEntity::class,
@@ -99,7 +106,7 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         StyleNoteEntity::class,
         PlannerEventEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class StencillaDatabase : RoomDatabase() {

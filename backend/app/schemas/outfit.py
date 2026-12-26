@@ -75,6 +75,8 @@ class ClothingTagResponse(BaseModel):
     subcategory: str | None = None
     color_primary: str | None = None
     color_secondary: str | None = None
+    color_primary_hex: str | None = None
+    color_secondary_hex: str | None = None
     pattern: str | None = None
     formality: str | None = None
     season: str | None = None

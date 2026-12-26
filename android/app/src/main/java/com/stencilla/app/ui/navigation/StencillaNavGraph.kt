@@ -12,6 +12,7 @@ import com.stencilla.app.RootViewModel
 import com.stencilla.app.ui.auth.AuthScreen
 import com.stencilla.app.ui.closet.AddItemScreen
 import com.stencilla.app.ui.closet.ClosetScreen
+import com.stencilla.app.ui.closet.ItemDetailScreen
 import com.stencilla.app.ui.history.OutfitHistoryScreen
 import com.stencilla.app.ui.outfit.OutfitScreen
 import com.stencilla.app.ui.onboarding.ProfileSetupScreen
@@ -81,6 +82,7 @@ fun StencillaNavGraph(navController: NavHostController) {
         composable(Routes.CLOSET) {
             ClosetScreen(
                 onAddItem = { navController.navigate(Routes.ADD_ITEM) },
+                onOpenItem = { navController.navigate(Routes.item(it)) },
                 onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
@@ -112,9 +114,15 @@ fun StencillaNavGraph(navController: NavHostController) {
 
         composable(Routes.ADD_ITEM) {
             AddItemScreen(
-                onBack    = { navController.popBackStack() },
-                onUploaded = { navController.popBackStack() },
+                onBack = { navController.popBackStack() },
+                onSaved = { id ->
+                    navController.navigate(Routes.item(id)) { popUpTo(Routes.ADD_ITEM) { inclusive = true } }
+                },
             )
+        }
+
+        composable(Routes.ITEM) { // its view model reads the id
+            ItemDetailScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.VERIFIER) {
@@ -132,11 +140,6 @@ fun StencillaNavGraph(navController: NavHostController) {
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
-                onLogout = {
-                    navController.navigate(Routes.AUTH) {
-                        popUpTo(0) { inclusive = true }
-                    }
-                },
                 onOpenSection = { navController.navigate(Routes.profileDetail(it)) },
             )
         }

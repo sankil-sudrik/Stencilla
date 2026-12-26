@@ -14,6 +14,8 @@ data class ClothingItemEntity(
     val subcategory: String? = null,    // "slim-fit Oxford shirt"
     val colorPrimary: String? = null,
     val colorSecondary: String? = null,
+    val colorPrimaryHex: String? = null,   // exact shade, "#RRGGBB"; the names above are used for matching
+    val colorSecondaryHex: String? = null,
     val pattern: String? = null,
     val formality: String? = null,
     val season: String? = null,
@@ -37,3 +39,8 @@ data class ClothingItemEntity(
     val purchasePriceCents: Int? = null,
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+/** Short name for screens and screen readers, such as "Navy oxford shirt". */
+val ClothingItemEntity.title: String
+    get() = listOfNotNull(colorPrimary, (subcategory ?: category)?.replace('_', ' ')).filter { it.isNotBlank() }
+        .joinToString(" ").replaceFirstChar { it.uppercase() }.ifEmpty { "Clothing item" }

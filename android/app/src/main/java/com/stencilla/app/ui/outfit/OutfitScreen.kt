@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -51,7 +52,6 @@ import coil.compose.AsyncImage
 import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import androidx.compose.material3.Slider
-import com.stencilla.app.ui.components.ChipOption
 import com.stencilla.app.ui.components.ChipSelector
 import com.stencilla.app.ui.components.StencillaBottomBar
 import com.stencilla.app.ui.navigation.Routes
@@ -123,6 +123,36 @@ fun OutfitScreen(
                             text = "${state.weatherTemp.toInt()}°C · ${state.weatherCondition}",
                             style = MaterialTheme.typography.labelLarge,
                         )
+                        TextButton(onClick = viewModel::toggleDetails, contentPadding = PaddingValues(0.dp)) {
+                            Text(if (state.showDetails) "Close" else "Not right? Change it")
+                        }
+                        if (state.showDetails) {
+                            Slider(
+                                value = state.weatherTemp.toFloat(),
+                                onValueChange = { viewModel.onWeatherTempChange(it.toDouble()) },
+                                valueRange = 0f..45f,
+                            )
+                            ChipSelector(
+                                title = "Conditions",
+                                options = StyleOptions.weatherConditions,
+                                selected = state.weatherCondition,
+                                onSelect = viewModel::onWeatherConditionSelect,
+                            )
+                            OutlinedTextField(
+                                value = if (state.calendarEvent == "None") "" else state.calendarEvent,
+                                onValueChange = viewModel::onCalendarEventChange,
+                                label = { Text("Calendar event (optional)") },
+                                placeholder = { Text("e.g. client presentation or dinner") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                            )
+                            TextButton(onClick = {
+                                permissionLauncher.launch(arrayOf(
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    Manifest.permission.READ_CALENDAR,
+                                ))
+                            }) { Text("Refresh weather & calendar") }
+                        }
                     }
                 }
 
@@ -144,44 +174,6 @@ fun OutfitScreen(
                 selected = state.dressCode,
                 onSelect = viewModel::onDressCodeSelect,
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = "Fine-tune today's suggestion", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = state.contextMessage ?: "Weather and your next calendar event are used automatically.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Temperature: ${state.weatherTemp.toInt()}°C",
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Slider(
-                    value = state.weatherTemp.toFloat(),
-                    onValueChange = { viewModel.onWeatherTempChange(it.toDouble()) },
-                    valueRange = 0f..45f,
-                )
-                ChipSelector(
-                    title = "Conditions",
-                    options = StyleOptions.weatherConditions,
-                    selected = state.weatherCondition,
-                    onSelect = viewModel::onWeatherConditionSelect,
-                )
-                OutlinedTextField(
-                    value = if (state.calendarEvent == "None") "" else state.calendarEvent,
-                    onValueChange = viewModel::onCalendarEventChange,
-                    label = { Text("Calendar event (optional)") },
-                    placeholder = { Text("e.g. client presentation or dinner") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                TextButton(onClick = {
-                    permissionLauncher.launch(arrayOf(
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                        Manifest.permission.READ_CALENDAR,
-                    ))
-                }) { Text("Refresh weather & calendar") }
-            }
 
             Column {
                 Text(text = "Anchor item (optional)", style = MaterialTheme.typography.labelLarge)

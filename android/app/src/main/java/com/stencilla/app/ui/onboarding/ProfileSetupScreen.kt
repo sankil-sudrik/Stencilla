@@ -1,167 +1,59 @@
 package com.stencilla.app.ui.onboarding
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.data.StyleOptions
-import com.stencilla.app.ui.components.ChipSelector
+import com.stencilla.app.ui.components.Chips
+import com.stencilla.app.ui.components.Field
+import com.stencilla.app.ui.components.FormCard
+import com.stencilla.app.ui.components.MultiChips
+import com.stencilla.app.ui.components.SaveButton
+import com.stencilla.app.ui.designsystem.SColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** First-run questions: only the five that change the first outfit most. Everything else waits in Profile. */
 @Composable
-fun ProfileScreen(
-    onBack: () -> Unit,
-    onSaved: () -> Unit,
-    onBackup: () -> Unit = {},
-    viewModel: ProfileViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsState()
+fun ProfileSetupScreen(onComplete: () -> Unit, viewModel: ProfileViewModel = hiltViewModel()) {
+    val s by viewModel.uiState.collectAsState()
+    val p = s.profile
+    val edit = viewModel::edit
+    LaunchedEffect(s.saved) { if (s.saved) onComplete() }
 
-    LaunchedEffect(state.saved) {
-        if (state.saved) onSaved()
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Style profile") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            if (state.isLoading) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            Text(
-                text = "Tell us about you so Stencilla can build outfits that actually suit you.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-
-            OutlinedTextField(
-                value = state.fullName,
-                onValueChange = viewModel::onFullNameChange,
-                label = { Text("Full name") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-
-            OutlinedTextField(
-                value = state.age,
-                onValueChange = viewModel::onAgeChange,
-                label = { Text("Age") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-
-            OutlinedTextField(
-                value = state.heightCm,
-                onValueChange = viewModel::onHeightChange,
-                label = { Text("Height (cm)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-
-            OutlinedTextField(
-                value = state.details.weightKg.asText(),
-                onValueChange = { v -> viewModel.edit { copy(weightKg = v.asMeasure()) } },
-                label = { Text("Weight (kg, optional)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-
-            ChipSelector("Gender", StyleOptions.genders, state.gender, viewModel::onGenderSelect)
-            ChipSelector("Lifestyle", StyleOptions.lifestyles, state.lifestyle, viewModel::onLifestyleSelect)
-            ChipSelector("Body type", StyleOptions.bodyTypes, state.bodyType, viewModel::onBodyTypeSelect)
-            ChipSelector("Top size", StyleOptions.clothingSizes, state.details.topSize, { v -> viewModel.edit { copy(topSize = v) } })
-            ChipSelector("Bottom size", StyleOptions.clothingSizes, state.details.bottomSize, { v -> viewModel.edit { copy(bottomSize = v) } })
-            Text("Chest, waist, shoe size, hair, accessories and more are in Profile.", style = MaterialTheme.typography.bodySmall)
-            ChipSelector("Skin tone", StyleOptions.skinTones, state.skinTone, viewModel::onSkinToneSelect)
-            ChipSelector("Style goal", StyleOptions.styleGoals, state.styleGoal, viewModel::onStyleGoalSelect)
-
-            Text("Personal style", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(value = state.details.preferredColors.orEmpty(), onValueChange = { v -> viewModel.edit { copy(preferredColors = v) } }, label = { Text("Preferred colors (e.g. navy, cream, olive)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            ChipSelector("Preferred fit for tops", StyleOptions.preferredFits, state.preferredFits, viewModel::onPreferredFitsSelect)
-            ChipSelector("Preferred fit for bottoms", StyleOptions.bottomFits, state.details.preferredBottomFit, { v -> viewModel.edit { copy(preferredBottomFit = v) } })
-            ChipSelector("Silhouette", StyleOptions.silhouettes, state.preferredSilhouettes, viewModel::onPreferredSilhouettesSelect)
-            ChipSelector("Comfort", StyleOptions.comfortPriorities, state.comfortPriority, viewModel::onComfortPrioritySelect)
-            ChipSelector("Formality", StyleOptions.formalityPreferences, state.formalityPreference, viewModel::onFormalityPreferenceSelect)
-            ChipSelector("Coverage", StyleOptions.modestyPreferences, state.modestyPreference, viewModel::onModestyPreferenceSelect)
-            OutlinedTextField(value = state.styleInspirations, onValueChange = viewModel::onStyleInspirationsChange, label = { Text("Style inspirations") }, supportingText = { Text("People, brands, eras, or references you like") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-            OutlinedTextField(value = state.confidenceSignals, onValueChange = viewModel::onConfidenceSignalsChange, label = { Text("What makes you feel confident?") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-
-            state.errorMessage?.let {
-                Text(text = it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            }
-
-            Button(
-                onClick = viewModel::save,
-                enabled = !state.isSaving && !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (state.isSaving) {
-                    CircularProgressIndicator(modifier = Modifier.height(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Text("Save profile")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            OutlinedButton(
-                onClick = viewModel::logout,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Log out")
-            }
-
-            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) { Text("Encrypted backup and restore") }
-
-            Spacer(modifier = Modifier.height(24.dp))
+    Column(
+        Modifier.fillMaxSize().background(SColors.ProfileBg).systemBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Five quick questions", fontFamily = FontFamily.Serif, fontSize = 24.sp, color = SColors.G1, modifier = Modifier.weight(1f))
+            TextButton(onClick = onComplete) { Text("Skip", color = SColors.ProfileBrand) }
         }
+        Text("Leave out any you like. You can change these and add more in Profile.", fontSize = 13.sp, color = SColors.G3)
+        if (s.isLoading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = SColors.ProfileBrand)
+        } else {
+            FormCard {
+                Field("Your name", p.fullName.orEmpty(), { v -> edit { copy(fullName = v.take(120)) } })
+                Chips("Gender", StyleOptions.genders, p.gender) { v -> edit { copy(gender = v.unless(gender)) } }
+            }
+            FormCard { Chips("The style you want", StyleOptions.styleGoals, p.styleGoal) { v -> edit { copy(styleGoal = v.unless(styleGoal)) } } }
+            FormCard { MultiChips("Colours you like to wear", StyleOptions.colors, p.preferredColors) { v -> edit { copy(preferredColors = v) } } }
+            FormCard { MultiChips("Where you usually go", StyleOptions.usualOccasions, p.usualOccasions) { v -> edit { copy(usualOccasions = v) } } }
+            s.errorMessage?.let { Text(it, color = SColors.Error, fontSize = 12.sp) }
+            SaveButton("Start", s.isSaving, viewModel::save)
+        }
+        Spacer(Modifier.height(10.dp))
     }
 }

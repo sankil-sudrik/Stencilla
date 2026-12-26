@@ -48,7 +48,9 @@ def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_curr
             raise HTTPException(status_code=404, detail="Anchor item not found in the provided wardrobe")
         anchor_item = anchor.model_dump(exclude_none=True)
 
-    profile = ProfileUpdate.model_validate(current_user, from_attributes=True).model_dump(exclude={"full_name"}, exclude_none=True)
+    # The app no longer asks the last two, so an old answer nobody can see or change must not steer the outfit.
+    profile = ProfileUpdate.model_validate(current_user, from_attributes=True).model_dump(
+        exclude={"full_name", "preferred_silhouettes", "confidence_signals"}, exclude_none=True)
 
     for last_try in (False, True):  # the model sometimes fails once and then answers
         try:

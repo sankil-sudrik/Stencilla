@@ -35,9 +35,6 @@ interface ClothingItemDao {
     @Query("UPDATE clothing_items SET wearCount = wearCount + 1, lastWornAt = :wornAt WHERE id = :id")
     suspend fun recordWear(id: String, wornAt: Long)
 
-    @Query("UPDATE clothing_items SET isFavorite = :favorite WHERE id = :id")
-    suspend fun setFavorite(id: String, favorite: Boolean)
-
     @Query("SELECT * FROM clothing_items ORDER BY wearCount ASC, lastWornAt ASC")
     suspend fun getAllForAnalytics(): List<ClothingItemEntity>
 

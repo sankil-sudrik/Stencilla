@@ -38,6 +38,8 @@ class User(Base):
     top_size: Mapped[str | None] = mapped_column(String(20), nullable=True)
     bottom_size: Mapped[str | None] = mapped_column(String(20), nullable=True)
     preferred_bottom_fit: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    work_dress_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    work_days: Mapped[str | None] = mapped_column(String(40), nullable=True)
     shoe_size: Mapped[str | None] = mapped_column(String(20), nullable=True)
     undertone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     hair_color: Mapped[str | None] = mapped_column(String(40), nullable=True)

@@ -9,6 +9,8 @@ data class ClothingTagResponse(
     val subcategory: String? = null,
     @SerialName("color_primary") val colorPrimary: String? = null,
     @SerialName("color_secondary") val colorSecondary: String? = null,
+    @SerialName("color_primary_hex") val colorPrimaryHex: String? = null,
+    @SerialName("color_secondary_hex") val colorSecondaryHex: String? = null,
     val pattern: String? = null,
     val formality: String? = null,
     val season: String? = null,

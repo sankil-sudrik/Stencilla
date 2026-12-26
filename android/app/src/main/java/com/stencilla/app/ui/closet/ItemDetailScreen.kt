@@ -1,0 +1,166 @@
+package com.stencilla.app.ui.closet
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.stencilla.app.data.StyleOptions
+import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.local.db.title
+import com.stencilla.app.ui.components.ChipOption
+import com.stencilla.app.ui.components.Chips
+import com.stencilla.app.ui.components.ColorDot
+import com.stencilla.app.ui.components.ExpandableRow
+import com.stencilla.app.ui.components.Field
+import com.stencilla.app.ui.components.FormCard
+import com.stencilla.app.ui.components.Heading
+import com.stencilla.app.ui.components.Stat
+import com.stencilla.app.ui.components.SubPageHeader
+import com.stencilla.app.ui.components.mainShade
+import com.stencilla.app.ui.components.shade
+import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.SShapes
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.roundToInt
+
+/** One piece of clothing: what the AI read from the photo, and the few things only the owner knows. */
+@Composable
+fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltViewModel()) {
+    val loaded by viewModel.item.collectAsState()
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().background(SColors.ProfileBg).statusBarsPadding()) {
+        val item = loaded
+        SubPageHeader(item?.title ?: "", onBack) {
+            if (item != null) IconButton(onClick = { viewModel.edit { copy(isFavorite = !isFavorite) } }) {
+                Icon(
+                    if (item.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    if (item.isFavorite) "Remove from favourites" else "Add to favourites", tint = SColors.ProfileBrand,
+                )
+            }
+        }
+        if (item != null) Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding().imePadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AsyncImage(
+                model = File(item.localImagePath), contentDescription = item.title, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(SShapes.Sheet).background(SColors.ClosetTile),
+            )
+            Stats(item)
+            if (item.needsClarification) FormCard {
+                Heading("The AI wasn't sure")
+                Text(item.clarificationQuestion ?: "Please check the details below.", fontSize = 13.sp, color = SColors.G2)
+                TextButton(onClick = { viewModel.editTags { this } }) { Text("Looks right", color = SColors.ProfileBrand) }
+            }
+            Tags(item, viewModel::editTags)
+            OwnerDetails(item, viewModel::edit)
+            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Remove from closet", fontSize = 13.sp, color = SColors.Error)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Remove this piece?") },
+        text = { Text("Its photo and details are deleted from this phone. This can't be undone.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.delete(onBack) }) { Text("Remove", color = SColors.Error) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep it") } },
+    )
+}
+
+@Composable
+private fun Stats(item: ClothingItemEntity) {
+    val price = item.purchasePriceCents
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Stat("Worn", if (item.wearCount == 1) "1 time" else "${item.wearCount} times", Modifier.weight(1f))
+        Stat("Last worn", item.lastWornAt?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "Not yet", Modifier.weight(1f))
+        Stat("Cost per wear", if (price != null && item.wearCount > 0) "%.2f".format(price / 100.0 / item.wearCount) else "–", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Tags(item: ClothingItemEntity, edit: (ClothingItemEntity.() -> ClothingItemEntity) -> Unit) = FormCard {
+    Heading("Filled in by the AI")
+    Text("Tap a line to correct it.", fontSize = 12.sp, color = SColors.G3)
+    val fits = StyleOptions.itemFits(item.category)
+    ChoiceRow("Category", StyleOptions.itemCategories, item.category) { v ->
+        // A piece always keeps a category, and only a fit that exists for it.
+        if (v != null) edit { copy(category = v, fit = fit?.takeIf { f -> StyleOptions.itemFits(v).any { it.value == f } }) }
+    }
+    ExpandableRow("Type", { Value(item.subcategory?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }) }) {
+        Field("For example t-shirt, saree or sneakers", item.subcategory.orEmpty(), { v -> edit { copy(subcategory = v.take(60).ifBlank { null }) } })
+    }
+    // A colour picked by name replaces the shade read from the photo.
+    ChoiceRow("Main colour", StyleOptions.colors, item.colorPrimary, item.mainShade) { v -> edit { copy(colorPrimary = v, colorPrimaryHex = null) } }
+    ChoiceRow("Second colour", StyleOptions.colors, item.colorSecondary, shade(item.colorSecondaryHex, item.colorSecondary)) { v ->
+        edit { copy(colorSecondary = v, colorSecondaryHex = null) }
+    }
+    ChoiceRow("Pattern", StyleOptions.patterns, item.pattern) { v -> edit { copy(pattern = v) } }
+    ChoiceRow("Material", StyleOptions.materials, item.material) { v -> edit { copy(material = v) } }
+    if (fits.isNotEmpty()) ChoiceRow("Fit", fits, item.fit) { v -> edit { copy(fit = v) } }
+    ChoiceRow("Formality", StyleOptions.itemFormalities, item.formality) { v -> edit { copy(formality = v) } }
+    ChoiceRow("Season", StyleOptions.itemSeasons, item.season) { v -> edit { copy(season = v) } }
+}
+
+@Composable
+private fun OwnerDetails(item: ClothingItemEntity, edit: (ClothingItemEntity.() -> ClothingItemEntity) -> Unit) {
+    var price by rememberSaveable(item.id) { mutableStateOf(item.purchasePriceCents?.let { "%.2f".format(java.util.Locale.ROOT, it / 100.0).removeSuffix(".00") } ?: "") }
+    val amount = price.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..9_999_999.0 }
+    FormCard {
+        Heading("Only you know these")
+        Text("All optional.", fontSize = 12.sp, color = SColors.G3)
+        Field("Brand", item.brand.orEmpty(), { v -> edit { copy(brand = v.take(60).ifBlank { null }) } })
+        Field("Size", item.size.orEmpty(), { v -> edit { copy(size = v.take(20).ifBlank { null }) } })
+        Field(
+            "Price you paid", price,
+            { v ->
+                price = v
+                val typed = v.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..9_999_999.0 }
+                edit { copy(purchasePriceCents = typed?.let { (it * 100).roundToInt() }) }
+            },
+            decimal = true, error = if (price.isNotBlank() && amount == null) "Use a number, such as 1299" else null,
+        )
+    }
+    FormCard {
+        Heading("Can you wear it now?")
+        ChoiceRow("Laundry", StyleOptions.laundryStates, item.laundryState) { v -> if (v != null) edit { copy(laundryState = v) } }
+        ChoiceRow("Availability", StyleOptions.availabilities, item.availability) { v -> if (v != null) edit { copy(availability = v) } }
+        ChoiceRow("Condition", StyleOptions.conditions, item.condition) { v -> if (v != null) edit { copy(condition = v) } }
+        if (item.condition == "needs_repair" || item.repairNote != null) {
+            Field("What needs fixing?", item.repairNote.orEmpty(), { v -> edit { copy(repairNote = v.take(300).ifBlank { null }) } }, lines = 2)
+        }
+    }
+}
+
+/** Shows the current choice; the options appear on tap. Tapping the chosen option again gives null. */
+@Composable
+private fun ChoiceRow(label: String, options: List<ChipOption>, selected: String?, color: Color? = null, onSelect: (String?) -> Unit) {
+    val shown = options.firstOrNull { it.value == selected }?.label ?: selected?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
+    ExpandableRow(label, { Value(shown, color) }) { Chips("", options, selected) { v -> onSelect(v.takeIf { it != selected }) } }
+}
+
+@Composable
+private fun Value(text: String?, color: Color? = null) {
+    color?.let { ColorDot(it, 16.dp) }
+    Text(text ?: "Add", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (text == null) SColors.ProfileBrand else SColors.G1)
+}

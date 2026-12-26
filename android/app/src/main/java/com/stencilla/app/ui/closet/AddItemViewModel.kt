@@ -4,10 +4,10 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.data.repository.WardrobeRepository
 import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,20 +19,14 @@ data class AddItemUiState(
     val selectedImageUri: Uri? = null,
     val isUploading: Boolean = false,
     val errorMessage: String? = null,
-    val uploaded: Boolean = false,
-    /** What the user filled in; blanks are left to the AI tagger. */
-    val tags: ClothingTagResponse = ClothingTagResponse(),
-    val brand: String = "",
-    val size: String = "",
-    val condition: String = "good",
-    val availability: String = "available",
-    val laundryState: String = "clean",
-    val repairNote: String = "",
-    val purchasePrice: String = "",
+    /** Only asked for when the AI could not read the photo. */
+    val category: String? = null,
+    val savedItemId: String? = null,
 )
 
 @HiltViewModel
 class AddItemViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val wardrobeRepository: WardrobeRepository,
 ) : ViewModel() {
 
@@ -40,44 +34,39 @@ class AddItemViewModel @Inject constructor(
     val uiState: StateFlow<AddItemUiState> = _uiState.asStateFlow()
 
     fun onImageSelected(uri: Uri) {
-        _uiState.update { it.copy(selectedImageUri = uri, errorMessage = null) }
+        discardCapture()
+        _uiState.value = AddItemUiState(selectedImageUri = uri)
     }
 
     fun clearSelection() {
-        _uiState.update { it.copy(selectedImageUri = null) }
+        discardCapture()
+        _uiState.value = AddItemUiState()
     }
 
-    fun editTags(change: ClothingTagResponse.() -> ClothingTagResponse) = _uiState.update { it.copy(tags = it.tags.change()) }
-    fun onBrandChange(value: String) = _uiState.update { it.copy(brand = value) }
-    fun onSizeChange(value: String) = _uiState.update { it.copy(size = value) }
-    fun onConditionChange(value: String) = _uiState.update { it.copy(condition = value) }
-    fun onAvailabilityChange(value: String) = _uiState.update { it.copy(availability = value) }
-    fun onLaundryStateChange(value: String) = _uiState.update { it.copy(laundryState = value) }
-    fun onRepairNoteChange(value: String) = _uiState.update { it.copy(repairNote = value) }
-    fun onPurchasePriceChange(value: String) = _uiState.update { it.copy(purchasePrice = value) }
+    fun onCategoryChange(value: String) = _uiState.update { it.copy(category = value.takeIf { v -> v != it.category }) }
 
-    fun upload(context: Context) {
-        val uri = _uiState.value.selectedImageUri ?: return
+    fun upload() {
+        val current = _uiState.value
+        val uri = current.selectedImageUri ?: return
+        if (current.isUploading) return
         _uiState.update { it.copy(isUploading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val current = _uiState.value
-                wardrobeRepository.addItem(
-                    context, uri, current.brand, current.size, current.condition,
-                    current.availability, current.laundryState, current.repairNote,
-                    current.purchasePrice.toDoubleOrNull()?.takeIf { it >= 0 }?.times(100)?.toInt(),
-                    current.tags,
-                )
-                _uiState.update { it.copy(isUploading = false, uploaded = true) }
+                val item = wardrobeRepository.addItem(context, uri, current.category)
+                _uiState.update { it.copy(isUploading = false, savedItemId = item.id) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
-            } finally {
-                // Camera captures live in cache until explicitly removed. Never remove a
-                // user-selected gallery URI, which may be shared external storage.
-                if (uri.authority == "${context.packageName}.fileprovider") {
-                    runCatching { context.contentResolver.delete(uri, null, null) }
-                }
             }
+        }
+    }
+
+    override fun onCleared() = discardCapture()
+
+    /** Camera captures stay in the cache until removed. A gallery photo belongs to the user and is never touched. */
+    private fun discardCapture() {
+        val uri = _uiState.value.selectedImageUri ?: return
+        if (uri.authority == "${context.packageName}.fileprovider") {
+            runCatching { context.contentResolver.delete(uri, null, null) }
         }
     }
 }

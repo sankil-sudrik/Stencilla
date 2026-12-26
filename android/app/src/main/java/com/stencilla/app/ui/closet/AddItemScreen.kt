@@ -4,63 +4,44 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
-import com.stencilla.app.util.ImageFileUtil
 import com.stencilla.app.data.StyleOptions
-import com.stencilla.app.ui.components.ChipOption
-import com.stencilla.app.ui.components.ChipSelector
+import com.stencilla.app.ui.components.Chips
+import com.stencilla.app.ui.components.SubPageHeader
+import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.theme.OnBrand
+import com.stencilla.app.util.ImageFileUtil
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A photo is all that is asked for; the AI fills in the rest and [onSaved] opens the piece to check it. */
 @Composable
 fun AddItemScreen(
     onBack: () -> Unit,
-    onUploaded: () -> Unit,
+    onSaved: (String) -> Unit,
     viewModel: AddItemViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
 
-    LaunchedEffect(state.uploaded) {
-        if (state.uploaded) onUploaded()
-    }
+    LaunchedEffect(state.savedItemId) { state.savedItemId?.let(onSaved) }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success) pendingCaptureUri?.let(viewModel::onImageSelected)
@@ -76,160 +57,73 @@ fun AddItemScreen(
         if (uri != null) viewModel.onImageSelected(uri)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Add to closet") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
+    Column(Modifier.fillMaxSize().background(SColors.ProfileBg).statusBarsPadding()) {
+        SubPageHeader("Add to closet", onBack)
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (state.selectedImageUri != null) {
-                AsyncImage(
-                    model = state.selectedImageUri,
-                    contentDescription = "Selected item",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(16.dp)),
-                )
-
-                Text("Item details", style = MaterialTheme.typography.titleMedium)
+            if (state.selectedImageUri == null) {
+                Text("Take a photo. That's all.", fontSize = 18.sp, color = SColors.G1)
                 Text(
-                    "All optional. The AI fills in whatever you leave blank.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "The AI reads the type, colours, pattern, material, fit and season for you. One piece per photo, " +
+                        "laid flat or on a hanger against a plain background, works best.",
+                    fontSize = 13.sp, color = SColors.G3,
                 )
-                ChipSelector("Category", StyleOptions.itemCategories, state.tags.category, { v ->
-                    viewModel.editTags {
-                        val new = v.takeIf { it != category }
-                        copy(category = new, fit = fit?.takeIf { f -> StyleOptions.itemFits(new).any { it.value == f } })
-                    }
-                })
-                OutlinedTextField(
-                    value = state.tags.subcategory.orEmpty(),
-                    onValueChange = { v -> viewModel.editTags { copy(subcategory = v) } },
-                    label = { Text("Type (e.g. t-shirt, saree, sneakers)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                ChipSelector("Main colour", StyleOptions.colors, state.tags.colorPrimary, { v -> viewModel.editTags { copy(colorPrimary = v.takeIf { it != colorPrimary }) } })
-                ChipSelector("Second colour", StyleOptions.colors, state.tags.colorSecondary, { v -> viewModel.editTags { copy(colorSecondary = v.takeIf { it != colorSecondary }) } })
-                ChipSelector("Pattern", StyleOptions.patterns, state.tags.pattern, { v -> viewModel.editTags { copy(pattern = v.takeIf { it != pattern }) } })
-                ChipSelector("Material", StyleOptions.materials, state.tags.material, { v -> viewModel.editTags { copy(material = v.takeIf { it != material }) } })
-                val fits = StyleOptions.itemFits(state.tags.category)
-                if (fits.isNotEmpty()) {
-                    ChipSelector("Fit", fits, state.tags.fit, { v -> viewModel.editTags { copy(fit = v.takeIf { it != fit }) } })
+                MainButton("Take photo", onClick = { cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA) }) {
+                    Icon(Icons.Filled.CameraAlt, null, tint = OnBrand, modifier = Modifier.size(18.dp))
                 }
-                ChipSelector("Formality", StyleOptions.itemFormalities, state.tags.formality, { v -> viewModel.editTags { copy(formality = v.takeIf { it != formality }) } })
-                ChipSelector("Season", StyleOptions.itemSeasons, state.tags.season, { v -> viewModel.editTags { copy(season = v.takeIf { it != season }) } })
-                OutlinedTextField(
-                    value = state.brand,
-                    onValueChange = viewModel::onBrandChange,
-                    label = { Text("Brand (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = state.size,
-                    onValueChange = viewModel::onSizeChange,
-                    label = { Text("Size (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                ChipSelector(
-                    title = "Condition",
-                    options = listOf("new", "good", "worn", "needs_repair").map { ChipOption(it, it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() }) },
-                    selected = state.condition,
-                    onSelect = viewModel::onConditionChange,
-                )
-                ChipSelector(
-                    title = "Availability",
-                    options = listOf("available", "unavailable", "lent_out").map { ChipOption(it, it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() }) },
-                    selected = state.availability,
-                    onSelect = viewModel::onAvailabilityChange,
-                )
-                ChipSelector(
-                    title = "Laundry state",
-                    options = listOf("clean", "to_wash", "drying", "stored").map { ChipOption(it, it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() }) },
-                    selected = state.laundryState,
-                    onSelect = viewModel::onLaundryStateChange,
-                )
-                OutlinedTextField(
-                    value = state.repairNote,
-                    onValueChange = viewModel::onRepairNoteChange,
-                    label = { Text("Repair / alteration note (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                )
-                OutlinedTextField(
-                    value = state.purchasePrice,
-                    onValueChange = viewModel::onPurchasePriceChange,
-                    label = { Text("Purchase price (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-
-                state.errorMessage?.let {
-                    Text(text = it, color = MaterialTheme.colorScheme.error)
-                }
-
-                Button(
-                    onClick = { viewModel.upload(context) },
-                    enabled = !state.isUploading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (state.isUploading) {
-                        CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Save to closet")
-                    }
-                }
-                OutlinedButton(
-                    onClick = { viewModel.clearSelection() },
-                    enabled = !state.isUploading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Retake / choose another")
-                }
+                SecondButton("Choose from gallery", onClick = {
+                    galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Icon(Icons.Filled.PhotoLibrary, null, tint = SColors.G2, modifier = Modifier.size(18.dp)) }
             } else {
-                Text(
-                    text = "Photograph the item against a plain background for the cleanest tag.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                AsyncImage(
+                    model = state.selectedImageUri, contentDescription = "Photo of the piece to add", contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(SShapes.Sheet),
                 )
-                Button(
-                    onClick = { cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null)
-                    Text(text = "  Take photo")
+                state.errorMessage?.let {
+                    Text(it, fontSize = 13.sp, color = SColors.Error)
+                    Text(
+                        "Try again, or say what it is to save it without the AI. You can add the rest later.",
+                        fontSize = 12.sp, color = SColors.G3,
+                    )
+                    Chips("What is it?", StyleOptions.itemCategories, state.category, viewModel::onCategoryChange)
                 }
-                OutlinedButton(
-                    onClick = {
-                        galleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null)
-                    Text(text = "  Choose from gallery")
+                MainButton(
+                    if (state.isUploading) "Reading your photo…" else if (state.errorMessage == null || state.category != null) "Save to closet" else "Try again",
+                    onClick = viewModel::upload, enabled = !state.isUploading,
+                ) { if (state.isUploading) CircularProgressIndicator(Modifier.size(18.dp), color = SColors.G3, strokeWidth = 2.dp) }
+                if (state.isUploading) {
+                    Text("This can take up to a minute the first time.", fontSize = 12.sp, color = SColors.G3)
+                } else {
+                    SecondButton("Use another photo", onClick = viewModel::clearSelection) {}
                 }
             }
+            Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun MainButton(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: @Composable () -> Unit) {
+    Button(
+        onClick, Modifier.fillMaxWidth().height(50.dp), enabled = enabled, shape = SShapes.Pill,
+        colors = ButtonDefaults.buttonColors(containerColor = SColors.ProfileBrand, contentColor = OnBrand),
+    ) { ButtonContent(text, icon) }
+}
+
+@Composable
+private fun SecondButton(text: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    OutlinedButton(
+        onClick, Modifier.fillMaxWidth().height(50.dp), shape = SShapes.Pill,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = SColors.G1),
+    ) { ButtonContent(text, icon) }
+}
+
+@Composable
+private fun ButtonContent(text: String, icon: @Composable () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon()
+        Text(text, fontSize = 14.sp)
     }
 }

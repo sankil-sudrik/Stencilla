@@ -1,9 +1,7 @@
 package com.stencilla.app.ui.profile.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,14 +9,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.ui.components.ColorDot
+import com.stencilla.app.ui.components.Stat
+import com.stencilla.app.ui.components.swatch
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.SSpace
@@ -38,24 +36,12 @@ private fun insightCategory(category: String?) = when (category) {
     else -> InsightCategory(StencillaIcons.Gem, "Accessories")
 }
 
-/** Swatches for the names in StyleOptions.colors. */
-private val SWATCHES = mapOf(
-    "black" to Color(0xFF1C1C1C), "white" to Color(0xFFFFFFFF), "grey" to Color(0xFF9E9E9E), "gray" to Color(0xFF9E9E9E),
-    "navy" to Color(0xFF1F2A44), "blue" to Color(0xFF3B73C4), "green" to Color(0xFF3F8F5B), "olive" to Color(0xFF6B7038),
-    "brown" to Color(0xFF7A5237), "beige" to Color(0xFFD9C5A3), "cream" to Color(0xFFF5EBD6), "red" to Color(0xFFC63D3D),
-    "maroon" to Color(0xFF6E2233), "pink" to Color(0xFFE79AB4), "purple" to Color(0xFF7D5BA6), "orange" to Color(0xFFE5873A),
-    "yellow" to Color(0xFFEBC944), "gold" to Color(0xFFC9A24B), "silver" to Color(0xFFC4C8CC),
-)
-
-/** "light blue" and "off-white" are drawn as blue and white; an unknown name gets no swatch. */
-private fun swatch(name: String): Color? = name.lowercase().split(' ', '-').firstNotNullOfOrNull { SWATCHES[it] }
-
 /** Keys ordered by how often their clothes were worn; clothes never worn do not count. */
 private fun <K> List<ClothingItemEntity>.mostWorn(key: (ClothingItemEntity) -> K?): List<K> =
     filter { it.wearCount > 0 }.groupBy(key).mapNotNull { (k, worn) -> k?.let { it to worn.sumOf { w -> w.wearCount } } }
         .sortedByDescending { it.second }.take(5).map { it.first }
 
-/** Most worn colours and categories. */
+/** Closet numbers, then the colours and categories worn most. */
 @Composable
 fun WardrobeInsightsCard(
     items: List<ClothingItemEntity>,
@@ -81,6 +67,21 @@ fun WardrobeInsightsCard(
             Text("Wardrobe insights", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SColors.G1)
             TextAction("View all", onViewAll, color = SColors.G3)
         }
+        val priced = items.filter { it.purchasePriceCents != null }
+        val wears = priced.sumOf { it.wearCount }
+        val value = priced.sumOf { it.purchasePriceCents!!.toLong() } / 100.0
+        Row(Modifier.fillMaxWidth()) {
+            Stat("Pieces", "${items.size}", Modifier.weight(1f))
+            Stat("Never worn", "${items.count { it.wearCount == 0 }}", Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+            Stat("Closet value", if (priced.isEmpty()) "–" else "%,.0f".format(value), Modifier.weight(1f))
+            Stat("Cost per wear", if (wears == 0) "–" else "%,.0f".format(value / wears), Modifier.weight(1f))
+        }
+        if (priced.isEmpty()) Text(
+            "Add what you paid on a piece's page to see closet value and cost per wear.", fontSize = 11.sp, color = SColors.G3,
+            modifier = Modifier.padding(bottom = 14.dp),
+        )
         if (categories.isEmpty()) {
             Text("Mark an outfit as worn and your colors and categories show up here.", fontSize = 11.sp, color = SColors.G3)
             return@Column
@@ -91,10 +92,7 @@ fun WardrobeInsightsCard(
         )
         Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             colors.forEach { name ->
-                Box(
-                    Modifier.size(22.dp).clip(CircleShape).background(swatch(name)!!)
-                        .border(1.dp, SColors.G5, CircleShape).semantics { contentDescription = name },
-                )
+                ColorDot(swatch(name)!!, 22.dp, description = name)
             }
         }
         Text(

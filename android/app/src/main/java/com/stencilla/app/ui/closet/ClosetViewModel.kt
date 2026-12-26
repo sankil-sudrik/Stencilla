@@ -63,7 +63,7 @@ class ClosetViewModel @Inject constructor(
         }
         viewModelScope.launch {
             clothingDao.observeAll()
-                .map { items -> items.filter { it.aiTagged }.map { it.id }.toSet() }
+                .map { items -> items.filter { it.aiTagged }.map { listOf(it.id, it.category, it.subcategory, it.formality, it.colorPrimary) }.toSet() }
                 .distinctUntilChanged()
                 .collectLatest {
                     delay(500) // several clothes added in a row make one request

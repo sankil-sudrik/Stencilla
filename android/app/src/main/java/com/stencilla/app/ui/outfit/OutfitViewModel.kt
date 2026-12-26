@@ -34,6 +34,8 @@ data class OutfitUiState(
     val weatherCondition: String = "Sunny",
     val calendarEvent: String = "None",
     val contextMessage: String? = null,
+    /** Weather and calendar come from the phone; their controls open by themselves when the weather is missing. */
+    val showDetails: Boolean = false,
     val latestOutfitId: String? = null,
     val feedbackOutcome: String? = null,
     val feedbackRating: Int? = null,
@@ -72,6 +74,7 @@ class OutfitViewModel @Inject constructor(
             val device = contextRepository.load()
             _uiState.update { state ->
                 state.copy(
+                    showDetails = state.showDetails || device.weather == null,
                     weatherTemp = device.weather?.temperature ?: state.weatherTemp,
                     weatherCondition = device.weather?.condition ?: state.weatherCondition,
                     calendarEvent = device.calendarEvent ?: state.calendarEvent,
@@ -86,6 +89,7 @@ class OutfitViewModel @Inject constructor(
     fun onDressCodeSelect(value: String) = _uiState.update { it.copy(dressCode = value) }
     fun onAnchorSelect(itemId: String?) = _uiState.update { it.copy(anchorItemId = itemId) }
     fun onNotesChange(value: String) = _uiState.update { it.copy(notes = value) }
+    fun toggleDetails() = _uiState.update { it.copy(showDetails = !it.showDetails) }
     fun onWeatherTempChange(value: Double) = _uiState.update { it.copy(weatherTemp = value) }
     fun onWeatherConditionSelect(value: String) = _uiState.update { it.copy(weatherCondition = value) }
     fun onCalendarEventChange(value: String) = _uiState.update { it.copy(calendarEvent = value) }

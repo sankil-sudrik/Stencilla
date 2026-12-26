@@ -24,7 +24,7 @@ from app.core.config import Settings, settings  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import _ensure_columns, app  # noqa: E402
 from app.models.user import User  # noqa: E402
-from app.services import image_service  # noqa: E402
+from app.services import groq_service, image_service  # noqa: E402
 
 SHIRT = {"id": "a", "category": "top"}
 
@@ -69,6 +69,25 @@ def test_body_details_are_saved_checked_and_clearable(client, auth):
     assert client.put("/users/me", json={"weight_kg": 5}, headers=auth).status_code == 422
     cleared = client.put("/users/me", json={"weight_kg": 0, "top_size": ""}, headers=auth).json()
     assert (cleared["weight_kg"], cleared["top_size"]) == (None, None)
+
+
+def test_work_days_and_dress_code_are_saved(client, auth):
+    sent = {"work_days": "mon,tue", "work_dress_code": "business_casual"}
+    saved = client.put("/users/me", json=sent, headers=auth).json()
+    assert {key: saved[key] for key in sent} == sent
+
+
+def test_clothing_tags_are_matched_to_the_app_choices():
+    tags = groq_service._clean_tags({
+        "category": "Top", "color_primary": "Navy blue", "color_primary_hex": "#1f2a44", "color_secondary": "off-white",
+        "color_secondary_hex": "cream", "pattern": "Polka dot", "material": "100% Cotton", "fit": "wide leg", "season": None,
+    })
+    assert tags == {
+        "category": "top", "color_primary": "navy", "color_primary_hex": "#1F2A44", "color_secondary": "white",
+        "color_secondary_hex": None, "pattern": "polka_dot", "material": "cotton", "fit": "wide_leg", "season": None,
+    }
+    one_colour = groq_service._clean_tags({"color_primary": "turquoise", "color_secondary": "none", "color_secondary_hex": "#FFFFFF"})
+    assert (one_colour["color_primary"], one_colour["color_secondary"], one_colour["color_secondary_hex"]) == ("turquoise", None, None)
 
 
 def test_every_profile_column_is_added_to_an_existing_database(client):

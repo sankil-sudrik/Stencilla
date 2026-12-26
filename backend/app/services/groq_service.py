@@ -38,15 +38,44 @@ def _extract_json(text: str) -> dict:
         raise AIServiceError(f"JSON parse error: {e}") from e
 
 
+TAG_COLORS = ("black", "white", "grey", "navy", "blue", "green", "olive", "brown", "beige", "cream", "red", "maroon",
+              "pink", "purple", "orange", "yellow", "gold", "silver")
+TAG_PATTERNS = ("solid", "striped", "checked", "floral", "printed", "polka_dot", "graphic", "embroidered", "textured")
+TAG_MATERIALS = ("cotton", "linen", "denim", "wool", "silk", "leather", "polyester", "rayon", "knit", "fleece", "suede",
+                 "metal")
+
+
+def _clean_tags(tags: dict) -> dict:
+    """Make the model's free text match the app's choices: 'Light Blue' becomes 'blue'; a broken hex code is dropped."""
+    for key, allowed in (("category", OUTFIT_SLOTS), ("color_primary", TAG_COLORS), ("color_secondary", TAG_COLORS),
+                         ("pattern", TAG_PATTERNS), ("material", TAG_MATERIALS), ("formality", ()), ("season", ()), ("fit", ())):
+        value = tags.get(key)
+        if not isinstance(value, str):
+            continue  # a wrong type is refused by the response schema
+        value = value.strip().lower().replace("gray", "grey")
+        joined = value.replace(" ", "_")
+        listed = next((word for word in re.split(r"[\s_-]+", value) if word in allowed), value if allowed else joined)
+        tags[key] = None if value in ("", "none", "null", "n/a") else joined if joined in allowed else listed
+    for name, key in (("color_primary", "color_primary_hex"), ("color_secondary", "color_secondary_hex")):
+        value = tags.get(key)
+        valid = tags.get(name) and isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value.strip())
+        tags[key] = value.strip().upper() if valid else None
+    return tags
+
+
 def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
     b64 = base64.standard_b64encode(image_bytes).decode()
     prompt = (
         "You are a fashion AI. Analyze this clothing photo and return ONLY valid JSON (no markdown, no explanation) "
-        "with these keys: category, subcategory, color_primary, color_secondary, pattern, formality, season, "
+        "with these keys: category, subcategory, color_primary, color_primary_hex, color_secondary, color_secondary_hex, pattern, formality, season, "
         "material, fit, needs_clarification (bool), clarification_question (or null), ai_image_description "
         "(short plain-language description of the item on a neutral background for display cards). "
         "category must be one of: top, bottom, dress, outerwear, shoes, bag, watch, jewelry, belt, eyewear, headwear, "
         "scarf, accessory; put the specific type (e.g. t-shirt, jeans, saree, sneakers, ring) in subcategory. "
+        f"color_primary and color_secondary must each be one of: {', '.join(TAG_COLORS)}; pick the closest name. "
+        "color_secondary is null unless a second colour is clearly visible. The _hex keys hold the real shade of that "
+        "colour on the fabric in normal light, as #RRGGBB (for example sage green is color green with hex #9CAF88). "
+        f"pattern must be one of: {', '.join(TAG_PATTERNS)}. material must be one of: {', '.join(TAG_MATERIALS)}. "
         "formality must be one of: casual, smart_casual, business_casual, formal, athletic, loungewear. "
         "season must be one of: spring, summer, autumn, winter, all_season. "
         "fit depends on category. For bottom: skinny, slim, straight, tapered, bootcut, flared, wide_leg, baggy. "
@@ -63,7 +92,7 @@ def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> d
             reasoning_effort="none",
             temperature=0.1,
         )
-        return _extract_json(resp.choices[0].message.content or "")
+        return _clean_tags(_extract_json(resp.choices[0].message.content or ""))
     except AIServiceError:
         raise
     except Exception as exc:

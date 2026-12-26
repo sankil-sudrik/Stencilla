@@ -103,4 +103,6 @@ dependencies {
 
     // Location (for weather)
     implementation(libs.play.services.location)
+
+    testImplementation("junit:junit:4.13.2")
 }

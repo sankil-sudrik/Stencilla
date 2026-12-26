@@ -1,13 +1,11 @@
 package com.stencilla.app.ui.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -17,51 +15,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.BuildConfig
 import com.stencilla.app.ui.profile.ProfileSections
 import com.stencilla.app.ui.theme.*
 
-private enum class SettingsDialog { PRIVACY, STORAGE, PASSWORD, DELETE }
-
-private const val MIN_PASSWORD = 8   // same limit as the backend
+private enum class SettingsDialog { PRIVACY, STORAGE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onLogout: () -> Unit,
     onOpenSection: (String) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val theme by viewModel.theme.collectAsState()
-    val account by viewModel.account.collectAsState()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
-    val close = { dialog = null; viewModel.clearError() }
-    val context = LocalContext.current
-    val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
+    val close = { dialog = null }
 
     when (dialog) {
         SettingsDialog.PRIVACY -> InfoDialog("Privacy", PRIVACY_TEXT, close)
         SettingsDialog.STORAGE -> InfoDialog("Data & storage", STORAGE_TEXT, close)
-        SettingsDialog.PASSWORD -> ChangePasswordDialog(
-            account,
-            onConfirm = { current, new ->
-                viewModel.changePassword(current, new) { close(); toast("Password changed. Other devices were signed out.") }
-            },
-            onDismiss = close,
-        )
-        SettingsDialog.DELETE -> DeleteAccountDialog(
-            account,
-            onConfirm = { password ->
-                viewModel.deleteAccount(password) { close(); toast("Your account was deleted."); onLogout() }
-            },
-            onDismiss = close,
-        )
         null -> Unit
     }
 
@@ -134,15 +109,9 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsNavRow(
                         icon = Icons.Outlined.Lock,
-                        title = "Change Password",
-                        onClick = { dialog = SettingsDialog.PASSWORD },
-                    )
-                    SettingsDivider()
-                    SettingsNavRow(
-                        icon = Icons.Outlined.DeleteForever,
-                        title = "Delete Account",
-                        titleColor = MaterialTheme.colorScheme.error,
-                        onClick = { dialog = SettingsDialog.DELETE },
+                        title = "Account",
+                        subtitle = "Password, sign out, delete account",
+                        onClick = { onOpenSection(ProfileSections.ACCOUNT) },
                     )
                 }
             }
@@ -162,26 +131,6 @@ fun SettingsScreen(
                         title = "About Stencilla",
                         subtitle = "Version ${BuildConfig.VERSION_NAME}",
                     )
-                }
-            }
-
-            // ── Logout ───────────────────────────────────────────────────────
-            item {
-                Spacer(Modifier.height(16.dp))
-                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                    OutlinedButton(
-                        onClick = { viewModel.logout(onLogout) },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = ButtonDefaults.outlinedButtonBorder.copy(
-                            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.error)
-                        ),
-                    ) {
-                        Icon(Icons.Outlined.Logout, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sign Out", style = MaterialTheme.typography.labelLarge)
-                    }
                 }
             }
         }
@@ -279,63 +228,5 @@ private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) {
         title = { Text(title) },
         text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
-}
-
-@Composable
-private fun ChangePasswordDialog(state: AccountUiState, onConfirm: (String, String) -> Unit, onDismiss: () -> Unit) {
-    var current by remember { mutableStateOf("") }
-    var new by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = { if (!state.isBusy) onDismiss() },
-        title = { Text("Change password") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PasswordField("Current password", current) { current = it }
-                PasswordField("New password (at least $MIN_PASSWORD characters)", new) { new = it }
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(current, new) },
-                enabled = !state.isBusy && current.isNotEmpty() && new.length >= MIN_PASSWORD,
-            ) { Text(if (state.isBusy) "Saving…" else "Change") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun DeleteAccountDialog(state: AccountUiState, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
-    var password by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = { if (!state.isBusy) onDismiss() },
-        title = { Text("Delete account?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This permanently deletes your account, plans and notes, and every clothing photo and outfit on this phone. It cannot be undone.")
-                PasswordField("Password", password) { password = it }
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(password) },
-                enabled = !state.isBusy && password.isNotEmpty(),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) { Text(if (state.isBusy) "Deleting…" else "Delete") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
     )
 }

@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import java.io.File
 import com.stencilla.app.ui.closet.components.*
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.components.InfoCard
@@ -23,12 +22,12 @@ private val FILTERS = listOf("All", "Tops", "Bottoms", "Dresses", "Outers", "Sho
 fun ClosetScreen(
     viewModel: ClosetViewModel = hiltViewModel(),
     onAddItem: () -> Unit = {},
+    onOpenItem: (String) -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
-    val gridImages = state.filteredItems.map { File(it.localImagePath) }
-    val recentImages = state.allItems.sortedByDescending { it.createdAt }.take(4).map { File(it.localImagePath) }
+    val recent = state.allItems.sortedByDescending { it.createdAt }.take(4)
 
     val smart = (state.smartCategories.takeIf { it.isNotEmpty() }?.map { it.label to it.count }
         ?: listOf("Workwear" to 0, "Casual" to 0, "Party" to 0, "Ethnic" to 0))
@@ -61,10 +60,10 @@ fun ClosetScreen(
                             "Tap + to photograph your first piece. Outfits are built from the clothes you add here.",
                             horizontalPadding = 0.dp,
                         )
-                        gridImages.isEmpty() -> InfoCard(
+                        state.filteredItems.isEmpty() -> InfoCard(
                             StencillaIcons.Search, "Nothing matches", "Try another word or filter.", horizontalPadding = 0.dp,
                         )
-                        else -> ClothingGrid(gridImages)
+                        else -> ClothingGrid(state.filteredItems, onOpenItem)
                     }
                 }
                 item { WardrobeOverviewCard(state.totalCount, state.outfitCount, state.utilizationPct) }
@@ -76,13 +75,13 @@ fun ClosetScreen(
                     Spacer(Modifier.height(10.dp))
                     SmartCategoriesRow(smart, onClick = { viewModel.selectSmartCategory(it.label) })
                 }
-                if (recentImages.isNotEmpty()) item {
+                if (recent.isNotEmpty()) item {
                     SectionHeader(
                         "Recently added", actionLabel = "View all", onAction = reset,
                         horizontalPadding = 0.dp, actionFontSize = 11.sp, actionColor = SColors.G3,
                     )
                     Spacer(Modifier.height(10.dp))
-                    RecentlyAddedRow(recentImages)
+                    RecentlyAddedRow(recent, onOpenItem)
                 }
             }
         }
