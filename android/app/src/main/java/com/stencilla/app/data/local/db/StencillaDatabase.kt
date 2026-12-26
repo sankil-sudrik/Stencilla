@@ -98,6 +98,12 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS backup_state (`key` TEXT NOT NULL PRIMARY KEY, data TEXT NOT NULL, photoSent INTEGER NOT NULL)")
+    }
+}
+
 @Database(
     entities = [
         ClothingItemEntity::class,
@@ -105,8 +111,9 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         OutfitFeedbackEntity::class,
         StyleNoteEntity::class,
         PlannerEventEntity::class,
+        BackupStateEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class StencillaDatabase : RoomDatabase() {
@@ -115,4 +122,5 @@ abstract class StencillaDatabase : RoomDatabase() {
     abstract fun outfitFeedbackDao(): OutfitFeedbackDao
     abstract fun styleNoteDao(): StyleNoteDao
     abstract fun plannerEventDao(): PlannerEventDao
+    abstract fun backupStateDao(): BackupStateDao
 }

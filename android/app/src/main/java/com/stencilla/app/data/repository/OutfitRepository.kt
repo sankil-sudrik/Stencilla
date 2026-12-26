@@ -1,13 +1,6 @@
 package com.stencilla.app.data.repository
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import androidx.core.graphics.drawable.toBitmap
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.size.Precision
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.OutfitDao
 import com.stencilla.app.data.local.db.OutfitEntity
@@ -20,6 +13,7 @@ import com.stencilla.app.data.remote.dto.PictureSlotDto
 import com.stencilla.app.data.remote.dto.OutfitResponse
 import com.stencilla.app.data.remote.dto.ShoppingSuggestionDto
 import com.stencilla.app.data.remote.dto.WardrobeItemInputDto
+import com.stencilla.app.util.ImageFileUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +26,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -52,6 +44,32 @@ fun List<OutfitLook>.lookFor(plannedIds: String?, day: LocalDate): OutfitLook? {
         look.picture != null && if (planned.isNotEmpty()) ids(look.outfit.itemIds) == planned
         else Instant.ofEpochMilli(look.outfit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() == day
     }
+}
+
+private val PICTURE_ORDER = listOf("dress", "outerwear", "top", "bottom", "shoes", "bag")
+
+/** The pieces that shape the look first: the picture model follows what comes first most closely. */
+internal fun List<ClothingItemEntity>.mainPiecesFirst() =
+    sortedBy { piece -> PICTURE_ORDER.indexOf(piece.category).let { if (it < 0) PICTURE_ORDER.size else it } }
+
+/** Splits [count] pieces over at most [photos] photos, in order. When they do not all get their own, the last ones share. */
+internal fun sharePhotos(count: Int, photos: Int): List<IntRange> {
+    val used = minOf(count, photos)
+    var next = 0
+    return List(used) { n ->
+        val size = count / used + if (n >= used - count % used) 1 else 0
+        (next until next + size).also { next += size }
+    }
+}
+
+/** What the picture model reads about a piece. The colour code is only an estimate, so it is left out when a photo shows the colour. */
+internal fun ClothingItemEntity.pictureText(hasPhoto: Boolean): String {
+    fun color(name: String?, hex: String?) = if (hasPhoto || hex == null) name else listOfNotNull(name, "in color $hex").joinToString(" ")
+    val tags = listOfNotNull(
+        color(colorPrimary, colorPrimaryHex), color(colorSecondary, colorSecondaryHex)?.let { "with $it" },
+        pattern, material, fit?.let { "$it fit" }, subcategory ?: category,
+    ).filter { it.isNotBlank() }.joinToString(", ").replace('_', ' ')
+    return listOfNotNull(tags.ifEmpty { null }, aiImageDescription?.ifBlank { null }).joinToString(". ").take(400).ifEmpty { "clothing item" }
 }
 
 @Singleton
@@ -92,9 +110,7 @@ class OutfitRepository @Inject constructor(
     private fun OutfitEntity.pieces(closet: Map<String, ClothingItemEntity>) = itemIds.split(",").mapNotNull { closet[it.trim()] }
 
     /** The saved full-look picture of an outfit, or null when none was made yet. */
-    fun picture(outfitId: String): File? = pictureFile(outfitId).takeIf { it.exists() }
-
-    private fun pictureFile(outfitId: String) = File(context.filesDir, "outfits/$outfitId.jpg")
+    fun picture(outfitId: String): File? = ImageFileUtil.outfitPicture(context, outfitId).takeIf { it.exists() }
 
     /** Makes the full-look picture once and keeps it on the phone, because each one uses the shared daily allowance.
      * Runs in the repository's own scope, so leaving the screen while it is being drawn does not lose it. */
@@ -104,38 +120,26 @@ class OutfitRepository @Inject constructor(
         picture(outfitId)?.let { return it }
         val closet = clothingDao.getAll().associateBy { it.id }
         val outfit = outfitDao.getById(outfitId) ?: error("This outfit is no longer saved.")
-        val pieces = outfit.pieces(closet).take(MAX_PIECES)
+        val pieces = outfit.pieces(closet).mainPiecesFirst().take(MAX_PIECES)
         if (pieces.isEmpty()) error("The clothes in this outfit are no longer in your closet.")
 
-        // The server matches the photos to the first pieces in the list, so those with a photo go first.
         val (withPhoto, withoutPhoto) = pieces.partition { File(it.localImagePath).exists() }
-        val photos = withPhoto.take(MAX_PHOTOS).map { smallPhoto(it) }
-        val slots = (withPhoto + withoutPhoto).map { PictureSlotDto(slot = it.category?.take(20)?.ifBlank { null } ?: "accessory", description = describe(it)) }
+        val shared = sharePhotos(withPhoto.size, MAX_PHOTOS)
+        val photos = shared.map { group ->
+            val files = withPhoto.slice(group).map { File(it.localImagePath) }
+            ImageFileUtil.jpegPart("images", ImageFileUtil.sideBySide(context, files, PHOTO_SIZE) ?: error("A clothing photo could not be opened."))
+        }
+        fun slot(piece: ClothingItemEntity, photo: Int?) =
+            PictureSlotDto(piece.category?.take(20)?.ifBlank { null } ?: "accessory", piece.pictureText(photo != null), photo)
+        val slots = shared.flatMapIndexed { n, group -> withPhoto.slice(group).map { slot(it, n) } } + withoutPhoto.map { slot(it, null) }
         val bytes = api.createOutfitPicture(json.encodeToString(slots).toRequestBody("text/plain".toMediaType()), photos).use { it.bytes() }
 
-        val file = pictureFile(outfitId).also { it.parentFile?.mkdirs() }
+        val file = ImageFileUtil.outfitPicture(context, outfitId).also { it.parentFile?.mkdirs() }
         val partial = File(file.path + ".part")
         partial.writeBytes(bytes)
         if (!partial.renameTo(file)) error("Could not save the picture.")
         outfitDao.insert(outfit)  // unchanged row: makes observeLooks() emit again with the new picture
         return file
-    }
-
-    private fun describe(item: ClothingItemEntity): String =
-        listOfNotNull(item.colorPrimary, item.pattern, item.material, item.fit, item.subcategory ?: item.category)
-            .filter { it.isNotBlank() }.joinToString(" ").take(160).ifEmpty { "clothing item" }
-
-    /** The picture model only accepts photos smaller than 512x512. */
-    private suspend fun smallPhoto(item: ClothingItemEntity): MultipartBody.Part {
-        val request = ImageRequest.Builder(context).data(File(item.localImagePath))
-            .size(500).precision(Precision.EXACT).allowHardware(false).build()
-        val bitmap = context.imageLoader.execute(request).drawable?.toBitmap() ?: error("A clothing photo could not be opened.")
-        val out = ByteArrayOutputStream()
-        // JPEG has no transparency: a cut-out piece would get a black background.
-        val onWhite = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
-        Canvas(onWhite).apply { drawColor(Color.WHITE); drawBitmap(bitmap, 0f, 0f, null) }
-        onWhite.compress(Bitmap.CompressFormat.JPEG, 85, out)
-        return MultipartBody.Part.createFormData("images", "${item.id}.jpg", out.toByteArray().toRequestBody("image/jpeg".toMediaType()))
     }
 
     suspend fun saveFeedback(outfitId: String, outcome: String, rating: Int?, reason: String?) {
@@ -177,7 +181,7 @@ class OutfitRepository @Inject constructor(
         }.getOrDefault(emptyList())
 
     /** [wardrobe] is the caller's current local closet (from Room) - sent fresh on every
-     * call since the backend keeps no wardrobe state of its own. */
+     * call so the stylist always sees it as it is now. */
     suspend fun suggestOutfit(
         occasion: String,
         dressCode: String? = null,
@@ -227,5 +231,6 @@ class OutfitRepository @Inject constructor(
     private companion object {
         const val MAX_PHOTOS = 4   // same limits as POST /outfits/image
         const val MAX_PIECES = 13
+        const val PHOTO_SIZE = 500 // the picture model only accepts photos smaller than 512x512
     }
 }

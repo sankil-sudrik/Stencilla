@@ -49,9 +49,16 @@ class ItemDetailViewModel @Inject constructor(
         viewModelScope.launch { withContext(NonCancellable) { repository.updateItem(changed) } }
     }
 
-    /** A corrected detail also answers the AI's question. */
-    fun editTags(change: ClothingItemEntity.() -> ClothingItemEntity) =
-        edit { change().copy(needsClarification = false, clarificationQuestion = null) }
+    /** A corrected detail also answers the AI's question, and the AI's own description no longer fits. */
+    fun editTags(change: ClothingItemEntity.() -> ClothingItemEntity) = edit {
+        val changed = change()
+        changed.copy(
+            needsClarification = false, clarificationQuestion = null,
+            aiImageDescription = aiImageDescription.takeIf { changed.looks() == looks() },
+        )
+    }
+
+    private fun ClothingItemEntity.looks() = listOf(category, subcategory, colorPrimary, colorSecondary, pattern, material, fit)
 
     fun delete(onDone: () -> Unit) {
         val item = _item.value ?: return

@@ -2,9 +2,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import DataError, IntegrityError
 from app.api.routes import (
-    auth, context, outfits, shopping, users,
+    auth, closet, context, outfits, shopping, users,
     verifier, wardrobe, stylenotes, planner, settings as settings_router,
 )
 from app.core.config import settings
@@ -13,7 +14,6 @@ from app.models import user  # noqa: F401
 
 
 def _ensure_columns() -> None:
-    from sqlalchemy import inspect, text
     inspector = inspect(engine)
 
     if "users" in inspector.get_table_names():
@@ -43,18 +43,20 @@ def _ensure_columns() -> None:
                 if name not in existing_u:
                     conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {type_}"))
 
-    if "style_notes" in inspector.get_table_names():
-        existing_sn = {c["name"] for c in inspector.get_columns("style_notes")}
-    # tables created via create_all
 
-    if "planner_events" in inspector.get_table_names():
-        pass  # created via create_all
+def _lock_tables() -> None:
+    """Supabase publishes tables through its own API; row level security without policies closes that door."""
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                conn.execute(text(f"ALTER TABLE {table.name} ENABLE ROW LEVEL SECURITY"))
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _ensure_columns()
+    _lock_tables()
     yield
 
 
@@ -83,6 +85,7 @@ def health_check():
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(wardrobe.router)
+app.include_router(closet.router)
 app.include_router(outfits.router)
 app.include_router(context.router)
 app.include_router(verifier.router)

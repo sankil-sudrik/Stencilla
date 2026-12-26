@@ -21,9 +21,9 @@ private val QUESTIONS = listOf(
     "Why can't I create another outfit picture today?" to
         "The number of pictures per day is limited for everyone together. It starts again the next day.",
     "Where are my photos?" to
-        "On this phone. They are sent to the AI only to recognise a piece or to draw an outfit picture. Settings, Privacy has the details.",
+        "On this phone, with a copy in your account so they come back after a reinstall. They go to the AI only to recognise a piece or to draw an outfit picture. Settings, Privacy has the details.",
     "How do I delete my data?" to
-        "Profile, Account, Delete account and all data. That removes your account on our server and the closet on this phone.",
+        "Profile, Account, Delete account and all data. That removes everything on our server and on this phone.",
 )
 
 private val PHOTO_TIPS = listOf(

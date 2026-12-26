@@ -46,7 +46,16 @@ internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: 
     }
     FormCard {
         Heading("Your data")
-        Text("Your email, profile, plans and style notes are on our server. Clothing photos, closet and outfit history stay on this phone.", fontSize = 12.sp, color = SColors.G3)
+        val backup by viewModel.backedUp.collectAsState()
+        Text(
+            when {
+                backup.total == 0 -> "Clothes you add are saved to your account."
+                backup.saved == backup.total -> "All ${backup.total} pieces in your closet are saved to your account."
+                else -> "${backup.saved} of ${backup.total} pieces saved to your account. Keep the app open with internet until all are saved."
+            },
+            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1,
+        )
+        Text("Closet, photos, outfits, plans and notes are kept in your account. Sign in after reinstalling or on a new phone and they come back.", fontSize = 12.sp, color = SColors.G3)
         TextButton(onClick = { dialog = AccountDialog.DELETE }, contentPadding = PaddingValues(0.dp)) {
             Text("Delete account and all data", fontSize = 13.sp, color = SColors.Error)
         }
@@ -107,7 +116,7 @@ private fun DeleteAccountDialog(state: AccountUiState, onConfirm: (String) -> Un
         title = { Text("Delete account?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This permanently deletes your account, plans and notes, and every clothing photo and outfit on this phone. It cannot be undone.")
+                Text("This permanently deletes your account with its plans, notes, clothing photos and outfits, on our server and on this phone. It cannot be undone.")
                 PasswordField("Password", password) { password = it }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

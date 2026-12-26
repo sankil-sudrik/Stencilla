@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.repository.WardrobeRepository
 import kotlinx.coroutines.launch
 import com.stencilla.app.data.repository.AuthRepository
+import com.stencilla.app.data.repository.ClosetBackup
 import com.stencilla.app.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -17,9 +18,11 @@ class RootViewModel @Inject constructor(
     authRepository: AuthRepository,
     settingsRepository: SettingsRepository,
     wardrobeRepository: WardrobeRepository,
+    closetBackup: ClosetBackup,
 ) : ViewModel() {
     init {
         viewModelScope.launch { wardrobeRepository.cutOutPhotos() }
+        viewModelScope.launch { closetBackup.keepBackedUp(authRepository.accountFlow) }
     }
 
     val theme: Flow<String> = settingsRepository.themeFlow

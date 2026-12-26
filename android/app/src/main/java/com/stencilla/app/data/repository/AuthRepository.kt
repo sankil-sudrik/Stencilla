@@ -1,21 +1,25 @@
 package com.stencilla.app.data.repository
 
 import android.content.Context
+import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.stencilla.app.data.local.db.StencillaDatabase
 import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.LoginRequest
 import com.stencilla.app.data.remote.dto.PasswordChangeRequest
 import com.stencilla.app.data.remote.dto.PasswordConfirmRequest
 import com.stencilla.app.data.remote.dto.RegisterRequest
+import com.stencilla.app.data.remote.dto.TokenResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,20 +27,34 @@ import javax.inject.Singleton
 class AuthRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: ApiService,
-    private val db: StencillaDatabase,
+    private val backup: ClosetBackup,
 ) {
     private val KEY_TOKEN = stringPreferencesKey("access_token")
 
     val tokenFlow: Flow<String?> = context.authDataStore.data.map { it[KEY_TOKEN] }
 
+    /** Email of whoever is signed in; the server puts it in the token. */
+    val accountFlow: Flow<String?> = tokenFlow.map { token -> token?.let(::emailIn) }
+
+    private fun emailIn(token: String): String? = runCatching {
+        val payload = String(Base64.decode(token.split(".")[1], Base64.URL_SAFE))
+        Json.parseToJsonElement(payload).jsonObject["sub"]?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
+
+    /** The token is stored last: with it the backup starts, and by then this phone must belong to that account. */
+    private suspend fun signIn(email: String, request: suspend () -> TokenResponse) {
+        backup.checkSwitch(email)
+        val token = request().accessToken
+        backup.prepareFor(emailIn(token) ?: email)
+        context.authDataStore.edit { it[KEY_TOKEN] = token }
+    }
+
     suspend fun login(email: String, password: String): Result<Unit> = runCatching {
-        val response = api.login(LoginRequest(email = email, password = password))
-        context.authDataStore.edit { it[KEY_TOKEN] = response.accessToken }
+        signIn(email) { api.login(LoginRequest(email = email, password = password)) }
     }
 
     suspend fun register(email: String, password: String, fullName: String?): Result<Unit> = runCatching {
-        val response = api.register(RegisterRequest(email = email, password = password, fullName = fullName))
-        context.authDataStore.edit { it[KEY_TOKEN] = response.accessToken }
+        signIn(email) { api.register(RegisterRequest(email = email, password = password, fullName = fullName)) }
     }
 
     suspend fun logout() {
@@ -53,12 +71,9 @@ class AuthRepository @Inject constructor(
     suspend fun deleteAccount(password: String): Result<Unit> = runCatching {
         val response = api.deleteAccount(PasswordConfirmRequest(password))
         if (!response.isSuccessful) throw HttpException(response)
-        withContext(Dispatchers.IO) {
-            db.clearAllTables()
-            File(context.filesDir, "wardrobe").deleteRecursively()
-            File(context.filesDir, "outfits").deleteRecursively()
-            File(context.cacheDir, "camera_captures").deleteRecursively()
+        withContext(NonCancellable) {   // signing out may close the screen that asked for this
+            logout()   // stops the backup
+            backup.wipe()
         }
-        logout()
     }
 }

@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 import uuid
 from pathlib import Path
 
@@ -155,8 +156,11 @@ def test_event_outfit(client, auth, monkeypatch):
     event = client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth).json()
     url = f"/planner/events/{event['id']}/outfit"
     assert client.post(url, json={"event_id": event["id"], "wardrobe_items": [{"category": "top"}]}, headers=auth).status_code == 422
-    monkeypatch.setattr(planner, "generate_outfit_for_event", lambda **_: {"item_ids": None})
-    assert client.post(url, json={"event_id": event["id"], "wardrobe_items": [SHIRT]}, headers=auth).json()["item_ids"] == []
+    body = {"event_id": event["id"], "wardrobe_items": [SHIRT]}
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": None})
+    assert client.post(url, json=body, headers=auth).json()["item_ids"] == []
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"slot": "top", "item_id": SHIRT["id"]}]})
+    assert client.post(url, json=body, headers=auth).json()["item_ids"] == [SHIRT["id"]]
 
 
 def test_hosted_service_refuses_insecure_defaults():
@@ -212,7 +216,10 @@ def test_outfit_picture(client, auth, monkeypatch):
     r = client.post("/outfits/image", data=LOOK, files=photo, headers=auth)
     assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
     assert "/accounts/acc/ai/run/" in sent["url"] and b"input_image_0" in sent["body"]
-    assert b"white shirt (exactly as shown in reference image 0)" in sent["body"] and b"shoes: black boots\n" in sent["body"]
+    assert b"top (the one in the first reference image): white shirt\n" in sent["body"] and b"shoes: black boots\n" in sent["body"]
+    together = {"slots": json.dumps([{**slot, "photo": 0} for slot in json.loads(LOOK["slots"])])}
+    assert client.post("/outfits/image", data=together, files=photo, headers=auth).status_code == 200
+    assert b"shoes (the one in the first reference image, piece 2 of 2 from left to right): black boots\n" in sent["body"]
 
     cloudflare(429, {"errors": [{"message": "you have used up your daily free allocation of 10,000 neurons"}]})
     assert client.post("/outfits/image", data=LOOK, files=photo, headers=auth).status_code == 429
@@ -228,6 +235,31 @@ def test_outfit_picture_rejects_bad_uploads(client, auth):
     assert status([("images", ("a.jpg", JPEG + b"0" * 1024 * 1024, "image/jpeg"))]) == 413
     assert status([("images", ("a.jpg", JPEG, "image/jpeg"))] * 3) == 400
     assert status([], {"slots": "[]"}) == 422
+    assert status([], {"slots": json.dumps([{"slot": "top", "description": "tee", "photo": 0}])}) == 422
+
+
+def test_the_stylist_sees_short_numbers_and_every_category(monkeypatch):
+    tops = [{"id": f"0000000{n:03}-aaaa", "category": "top"} for n in range(100)]
+    dirty = {"id": "dirty-shoes", "category": "shoes", "laundry_state": "dirty"}
+    shoes = {"id": "11111111-bbbb", "category": "shoes", "color_primary": "white"}
+    asked = {}
+
+    def answer(**request):
+        asked.update(request)
+        reply = {"slots": [{"slot": "top", "item_id": "1"}, {"slot": "shoes", "item_id": "3"}, {"slot": "bag", "item_id": "999"}],
+                 "alternatives": [{"item_ids": ["2"], "label": "x", "reason": "y"}]}
+        message = types.SimpleNamespace(message=types.SimpleNamespace(content=json.dumps(reply)))
+        return types.SimpleNamespace(choices=[message])
+
+    completions = types.SimpleNamespace(completions=types.SimpleNamespace(create=answer))
+    monkeypatch.setattr(groq_service, "_groq", lambda: types.SimpleNamespace(chat=completions))
+    result = groq_service.generate_outfit({}, tops + [dirty, shoes], "work", anchor_id=tops[99]["id"],
+                                          preference_summary=f"avoid_repeat_ids={tops[0]['id']}, 0000000")
+    prompt = asked["messages"][0]["content"]
+    assert [s["item_id"] for s in result["slots"]] == [tops[99]["id"], shoes["id"], None]
+    assert result["alternatives"][0]["item_ids"] == [tops[0]["id"]]
+    assert "Must include item: 1" in prompt and "avoid_repeat_ids=2" in prompt and "\n3: shoes, white\n" in prompt
+    assert "-aaaa" not in prompt and "\n80: " in prompt and "\n81: " not in prompt
 
 
 def _account(client):
@@ -250,16 +282,40 @@ def test_deleting_the_account_removes_its_data(client):
     creds, auth = _account(client)
     client.post("/stylenotes", json={"title": "Mine"}, headers=auth)
     client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth)
+    client.put("/closet/item/a", data={"data": "{}"}, headers=auth)
     with engine.connect() as conn:
         uid = conn.execute(text("SELECT id FROM users WHERE email = :e"), {"e": creds["email"]}).scalar_one()
     assert client.post("/auth/delete-account", json={"password": "wrong"}, headers=auth).status_code == 403
     assert client.post("/auth/delete-account", json={"password": creds["password"]}, headers=auth).status_code == 204
     assert client.get("/users/me", headers=auth).status_code == 401
     with engine.connect() as conn:
-        for table in ("style_notes", "planner_events"):
+        for table in ("style_notes", "planner_events", "closet_records"):
             assert conn.execute(text(f"SELECT count(*) FROM {table} WHERE user_id = :u"), {"u": uid}).scalar() == 0
     client.post("/auth/register", json=creds)
     assert client.get("/users/me", headers=auth).status_code == 401  # an old token never opens a new account
+
+
+def test_closet_backup_comes_back_and_stays_private(client, auth):
+    photo, url = b"\xff\xd8\xff shirt", "/closet/item/a-1"
+    assert client.put(url, data={"data": '{"name": "Tee"}'}, files={"photo": ("p", photo)}, headers=auth).status_code == 204
+    assert client.put(url, data={"data": '{"name": "Navy tee"}'}, headers=auth).status_code == 204  # keeps the photo
+    assert client.get("/closet", headers=auth).json() == [
+        {"kind": "item", "id": "a-1", "data": '{"name": "Navy tee"}', "has_photo": True}]
+    assert client.get(url + "/photo", headers=auth).content == photo
+
+    _, stranger = _account(client)
+    assert client.get("/closet", headers=stranger).json() == []
+    assert client.get(url + "/photo", headers=stranger).status_code == 404
+    client.delete(url, headers=stranger)
+    assert len(client.get("/closet", headers=auth).json()) == 1
+    assert client.get("/closet").status_code == 403
+
+    assert client.put("/closet/other/a", data={"data": "{}"}, headers=auth).status_code == 422
+    assert client.put("/closet/item/a_b", data={"data": "{}"}, headers=auth).status_code == 422
+    assert client.put(url, data={"data": "[]"}, headers=auth).status_code == 422
+    assert client.put(url, data={"data": "{}"}, files={"photo": ("p", b"<html>")}, headers=auth).status_code == 415
+    assert client.delete(url, headers=auth).status_code == 204
+    assert client.get("/closet", headers=auth).json() == []
 
 
 def test_repeated_wrong_passwords_are_blocked(client):
@@ -275,6 +331,6 @@ def test_picture_failure_reason_is_logged_without_the_token(monkeypatch, caplog)
     refused = httpx.Response(403, text="Authentication error", request=httpx.Request("POST", "https://x.test"))
     monkeypatch.setattr(image_service.httpx, "post", lambda *a, **k: refused)
     with pytest.raises(image_service.AIServiceError):
-        image_service.generate_picture([("top", "navy tee")], [])
+        image_service.generate_picture([("top", "navy tee", None)], [])
     assert "403 Authentication error" in caplog.text
     assert "secret-token" not in caplog.text

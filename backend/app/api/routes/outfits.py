@@ -9,7 +9,7 @@ from app.api.routes.verifier import ALLOWED, SIGS
 from app.models.user import User
 from app.schemas.outfit import OutfitRequest, OutfitResponse, PictureSlot, WardrobeItemInput
 from app.schemas.user import ProfileUpdate
-from app.services.groq_service import OUTFIT_SLOTS, AIServiceError, generate_outfit
+from app.services.groq_service import OUTFIT_SLOTS, AIServiceError, generate_outfit, twice
 from app.services.image_service import MAX_REFERENCES, DailyLimitReached, ImagesNotConfigured, generate_picture
 
 MAX_REFERENCE_BYTES = 1024 * 1024
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/outfits", tags=["outfits"])
 
 
-def _build_slots(raw: list | None, items: dict[str, WardrobeItemInput], anchor_id: str | None) -> list[dict]:
+def build_slots(raw: list | None, items: dict[str, WardrobeItemInput], anchor_id: str | None) -> list[dict]:
     """One closet item per slot, the anchor always kept, and a dress never combined with a top or bottom."""
     picks = [(s["slot"], s["item_id"]) for s in raw or []]
     if anchor_id:
@@ -36,40 +36,36 @@ def _build_slots(raw: list | None, items: dict[str, WardrobeItemInput], anchor_i
     return [{"slot": s, "item_id": chosen[s]} for s in OUTFIT_SLOTS if s in chosen]
 
 
+def style_outfit(user: User, items: list[WardrobeItemInput], **context) -> dict:
+    """The stylist's answer for this user, with the ids of [items] in it."""
+    # The app no longer asks the last two, so an old answer nobody can see or change must not steer the outfit.
+    profile = ProfileUpdate.model_validate(user, from_attributes=True).model_dump(
+        exclude={"full_name", "preferred_silhouettes", "confidence_signals"}, exclude_none=True)
+    wardrobe = [i.model_dump(exclude_none=True) for i in items]
+    try:
+        return twice("Outfit suggestion", lambda: generate_outfit(profile=profile, wardrobe_items=wardrobe, **context))
+    except AIServiceError as exc:
+        raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
+
+
 @router.post("/suggest", response_model=OutfitResponse)
 def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_current_user)):
     if not payload.wardrobe_items:
         raise HTTPException(status_code=400, detail="No wardrobe items provided. Add some clothing photos first.")
+    if payload.anchor_item_id is not None and payload.anchor_item_id not in {i.id for i in payload.wardrobe_items}:
+        raise HTTPException(status_code=404, detail="Anchor item not found in the provided wardrobe")
 
-    anchor_item = None
-    if payload.anchor_item_id is not None:
-        anchor = next((i for i in payload.wardrobe_items if i.id == payload.anchor_item_id), None)
-        if not anchor:
-            raise HTTPException(status_code=404, detail="Anchor item not found in the provided wardrobe")
-        anchor_item = anchor.model_dump(exclude_none=True)
-
-    # The app no longer asks the last two, so an old answer nobody can see or change must not steer the outfit.
-    profile = ProfileUpdate.model_validate(current_user, from_attributes=True).model_dump(
-        exclude={"full_name", "preferred_silhouettes", "confidence_signals"}, exclude_none=True)
-
-    for last_try in (False, True):  # the model sometimes fails once and then answers
-        try:
-            result = generate_outfit(
-                profile=profile, wardrobe_items=[i.model_dump(exclude_none=True) for i in payload.wardrobe_items],
-                occasion=payload.occasion, dress_code=payload.dress_code, anchor_item=anchor_item,
-                notes=payload.notes, weather_temp=payload.weather_temp,
-                weather_condition=payload.weather_condition, calendar_event=payload.calendar_event,
-                preference_summary=payload.preference_summary,
-            )
-            break
-        except AIServiceError as exc:
-            logger.warning("Outfit suggestion failed: %s", str(exc)[:300])
-            if last_try:
-                raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
+    result = style_outfit(
+        current_user, payload.wardrobe_items,
+        occasion=payload.occasion, dress_code=payload.dress_code, anchor_id=payload.anchor_item_id,
+        notes=payload.notes, weather_temp=payload.weather_temp,
+        weather_condition=payload.weather_condition, calendar_event=payload.calendar_event,
+        preference_summary=payload.preference_summary,
+    )
 
     try:
         closet = {i.id: i for i in payload.wardrobe_items}
-        slots = _build_slots(result.get("slots"), closet, payload.anchor_item_id)
+        slots = build_slots(result.get("slots"), closet, payload.anchor_item_id)
 
         factors = []
         for factor in result.get("factors") or []:
@@ -102,17 +98,24 @@ def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_curr
 
 @router.post("/image", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
 async def outfit_picture(
-    slots: str = Form(max_length=5000),
+    slots: str = Form(max_length=10000),
     images: list[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_user),
 ):
-    """One picture of the whole outfit. `slots` is a JSON list of {slot, description}; images[i] shows slots[i]."""
+    """One picture of the whole outfit. `slots` is a JSON list of {slot, description, photo}, where photo is the index of
+    the image that shows it. Slots with the same photo stand side by side in it, in this order. App versions up to 4 send
+    no photo: there images[i] shows slots[i]."""
     try:
         look = _picture_slots.validate_json(slots)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="Invalid outfit slots") from exc
     if len(images) > min(MAX_REFERENCES, len(look)):
         raise HTTPException(status_code=400, detail="Too many clothing photos")
+    if all(s.photo is None for s in look):
+        for n, _ in enumerate(images):
+            look[n].photo = n
+    if any(s.photo is not None and s.photo >= len(images) for s in look):
+        raise HTTPException(status_code=422, detail="Invalid outfit slots")
 
     photos = []
     for upload in images:
@@ -125,7 +128,7 @@ async def outfit_picture(
         photos.append((data, content_type))
 
     try:
-        picture = await run_in_threadpool(generate_picture, [(s.slot, s.description) for s in look], photos)
+        picture = await run_in_threadpool(generate_picture, [(s.slot, s.description, s.photo) for s in look], photos)
     except ImagesNotConfigured as exc:
         raise HTTPException(status_code=503, detail="Outfit pictures are not set up on the server yet.") from exc
     except DailyLimitReached as exc:

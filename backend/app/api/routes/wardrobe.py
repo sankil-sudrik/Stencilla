@@ -1,18 +1,16 @@
-import logging
-
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
+from app.api.routes.verifier import SIGS
 from app.models.user import User
 from app.schemas.outfit import (
     ClothingTagResponse, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse, AiSuggestionRequest,
 )
-from app.services.groq_service import AIServiceError, tag_clothing_item, generate_ai_wardrobe_suggestion
+from app.services.groq_service import AIServiceError, generate_ai_wardrobe_suggestion, tag_clothing_item, twice
 from app.services.wardrobe_analytics import compute_analytics, search_items, filter_items
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
-logger = logging.getLogger(__name__)
 
 
 @router.post("/tag", response_model=ClothingTagResponse)
@@ -20,17 +18,20 @@ async def tag_item(
     image: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
 ):
-    """Stateless AI tagging. Image never stored server-side."""
+    """AI tagging. This does not store the photo; the closet backup does."""
     image_bytes = await image.read(MAX_IMAGE_BYTES + 1)
     if len(image_bytes) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Empty image")
+    # Read from the photo itself: app versions up to 4 call every photo a JPEG.
+    content_type = next((t for t, sigs in SIGS.items() if image_bytes.startswith(sigs)), None)
+    if not content_type:
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
     try:
-        tags = await run_in_threadpool(tag_clothing_item, image_bytes, content_type=image.content_type or "image/jpeg")
-        return ClothingTagResponse(**tags)
-    except (AIServiceError, ValueError, TypeError) as exc:
-        logger.warning("Clothing recognition failed: %s: %s", type(exc).__name__, str(exc)[:300])
+        return await run_in_threadpool(twice, "Clothing recognition", lambda: ClothingTagResponse(
+            **tag_clothing_item(image_bytes, content_type=content_type)))
+    except AIServiceError as exc:
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
 
 
@@ -40,7 +41,7 @@ def wardrobe_analytics(
     current_user: User = Depends(get_current_user),
 ):
     """Compute wardrobe overview, smart categories, and top colors from client-sent tag data.
-    Also returns an AI suggestion sentence. No wardrobe data is stored server-side."""
+    Also returns an AI suggestion sentence. Nothing sent here is stored."""
     result = compute_analytics(payload)
     # AI suggestion
     suggestion = generate_ai_wardrobe_suggestion(

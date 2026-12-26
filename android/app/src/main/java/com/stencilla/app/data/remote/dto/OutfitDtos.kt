@@ -51,6 +51,7 @@ data class OutfitResponse(
 data class PictureSlotDto(
     val slot: String,
     val description: String,
+    val photo: Int? = null,
 )
 
 @Serializable

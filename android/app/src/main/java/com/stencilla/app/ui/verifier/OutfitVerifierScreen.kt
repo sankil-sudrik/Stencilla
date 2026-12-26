@@ -21,6 +21,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import com.stencilla.app.ui.designsystem.SColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,7 +54,7 @@ fun OutfitVerifierScreen(onBack: () -> Unit, viewModel: OutfitVerifierViewModel 
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("AI Outfit Verifier") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text("AI Outfit Verifier") }, colors = TopAppBarDefaults.topAppBarColors(containerColor = SColors.PlannerBg)) }) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),

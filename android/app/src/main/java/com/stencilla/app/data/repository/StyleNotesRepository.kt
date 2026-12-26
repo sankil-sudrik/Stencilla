@@ -6,6 +6,8 @@ import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.StyleNoteCreateDto
 import com.stencilla.app.data.remote.dto.StyleNoteUpdateDto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,9 +18,13 @@ class StyleNotesRepository @Inject constructor(
 ) {
     fun observeNotes(): Flow<List<StyleNoteEntity>> = dao.observeAll()
 
-    /** Pull latest from server and merge into local DB. */
-    suspend fun sync() {
+    private val pushLock = Mutex()
+    private val syncLock = Mutex()   // two at once would add the same notes twice
+
+    /** Sends notes saved offline, then merges the server's into the local DB. */
+    suspend fun sync() = syncLock.withLock {
         try {
+            dao.getAll().filter { it.serverId == null }.forEach { push(it.id) }
             val remote = api.listStyleNotes()
             remote.forEach { dto ->
                 val existing = dao.getAll().firstOrNull { it.serverId == dto.id }
@@ -44,10 +50,15 @@ class StyleNotesRepository @Inject constructor(
         val localId = dao.insert(
             StyleNoteEntity(title = title, body = body, tags = tags, synced = false)
         ).toInt()
-        val local = dao.getById(localId)!!
-        // Try remote
-        return try {
-            val dto = api.createStyleNote(StyleNoteCreateDto(title = title, body = body, tags = tags))
+        return push(localId)
+    }
+
+    /** Creates the note on the server unless it is already there. Locked so it cannot be created twice. */
+    private suspend fun push(id: Int): StyleNoteEntity = pushLock.withLock {
+        val local = dao.getById(id)!!
+        if (local.serverId != null) return local
+        try {
+            val dto = api.createStyleNote(StyleNoteCreateDto(title = local.title, body = local.body, tags = local.tags))
             val synced = local.copy(serverId = dto.id, synced = true)
             dao.update(synced)
             synced

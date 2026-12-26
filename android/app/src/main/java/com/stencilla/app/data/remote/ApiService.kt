@@ -66,6 +66,26 @@ interface ApiService {
     @POST("outfits/suggest")
     suspend fun suggestOutfit(@Body request: OutfitRequest): OutfitResponse
 
+    // ─── Closet backup ───────────────────────────────────────────────────────
+    @GET("closet")
+    suspend fun listClosetRecords(): List<ClosetRecordDto>
+
+    /** Without [photo] the server keeps the one it has. */
+    @Multipart
+    @PUT("closet/{kind}/{id}")
+    suspend fun saveClosetRecord(
+        @Path("kind") kind: String,
+        @Path("id") id: String,
+        @Part("data") data: RequestBody,
+        @Part photo: MultipartBody.Part?,
+    ): Response<Unit>
+
+    @GET("closet/{kind}/{id}/photo")
+    suspend fun closetPhoto(@Path("kind") kind: String, @Path("id") id: String): ResponseBody
+
+    @DELETE("closet/{kind}/{id}")
+    suspend fun deleteClosetRecord(@Path("kind") kind: String, @Path("id") id: String): Response<Unit>
+
     // ─── Verifier ────────────────────────────────────────────────────────────
     /** [slots] is a JSON list of [PictureSlotDto]; the photos show the first pieces in that list. */
     @Multipart

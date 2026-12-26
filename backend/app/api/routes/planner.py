@@ -2,6 +2,7 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
+from app.api.routes.outfits import build_slots, style_outfit
 from app.db.session import get_db
 from app.models.user import User
 from app.models.planner import PlannerEvent
@@ -9,7 +10,6 @@ from app.schemas.planner import (
     PlannerEventCreate, PlannerEventResponse, PlannerEventUpdate,
     OutfitForEventRequest, OutfitForEventResponse,
 )
-from app.services.groq_service import AIServiceError, generate_outfit_for_event
 
 router = APIRouter(prefix="/planner", tags=["planner"])
 
@@ -145,22 +145,16 @@ def outfit_for_event(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
-    wardrobe_dicts = [item.model_dump() for item in payload.wardrobe_items]
-
+    result = style_outfit(
+        current_user, payload.wardrobe_items, occasion=event.occasion or event.title, dress_code=event.dress_code,
+        notes=event.notes, calendar_event=event.title,
+    )
     try:
-        result = generate_outfit_for_event(
-            event_title=event.title,
-            occasion=event.occasion,
-            dress_code=event.dress_code,
-            notes=event.notes,
-            wardrobe_items=wardrobe_dicts,
-        )
-    except AIServiceError as exc:
-        raise HTTPException(status_code=502, detail="AI outfit planning unavailable") from exc
+        chosen = [s["item_id"] for s in build_slots(result.get("slots"), {i.id: i for i in payload.wardrobe_items}, None)]
+    except (KeyError, TypeError) as exc:  # the model returned JSON in the wrong shape
+        raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
 
     # Save chosen outfit IDs back to the event so the calendar strip can show them
-    valid_ids = {item["id"] for item in wardrobe_dicts}
-    chosen = [i for i in result.get("item_ids") or [] if isinstance(i, str) and i in valid_ids]
     event.planned_outfit_ids = ",".join(chosen)
     event.updated_at = datetime.datetime.now(datetime.timezone.utc)
     db.commit()

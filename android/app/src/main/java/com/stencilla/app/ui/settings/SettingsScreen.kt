@@ -209,16 +209,17 @@ private fun SettingsNavRow(
 }
 
 private const val PRIVACY_TEXT =
-    "Your clothing photos are stored on this phone. They leave it in two cases:\n\n" +
+    "Your clothing photos are stored on this phone, with a copy in your account on our server so you don't lose them. Other users cannot see it. " +
+    "They go to other companies in two cases:\n\n" +
     "• When you add a piece, its photo goes through our server to Groq, an AI service that recognises the item.\n" +
     "• When you create a full-look picture, small copies of up to four of those photos go through our server to Cloudflare, which draws the picture.\n\n" +
     "For outfit suggestions, Groq receives the description of your clothes and your style profile. " +
     "If you allow location, your position is sent to Open-Meteo to get the weather."
 
 private const val STORAGE_TEXT =
-    "On this phone: your clothing photos, closet, outfit history and look pictures. " +
-    "Removing the app removes them, unless your phone's own backup has a copy.\n\n" +
-    "On our server: your email, profile, plans and style notes.\n\n" +
+    "On this phone: your clothing photos, closet, outfit history and look pictures.\n\n" +
+    "On our server: a copy of all that, and your email, profile, plans and style notes. " +
+    "After removing the app, sign in again and everything comes back. Account in your profile shows how much is saved.\n\n" +
     "Delete Account removes both."
 
 @Composable

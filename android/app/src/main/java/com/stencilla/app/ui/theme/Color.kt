@@ -19,15 +19,15 @@ val StencillaTerracottaLight get() = tone(0xFFF3E6E1, 0xFF3A251D)
 val StencillaTerracottaDark  get() = tone(0xFFB4482A, 0xFFE58A69)
 
 // Neutral base
-val StencillaOffWhite      get() = tone(0xFFF2F2F0, 0xFF121211)   // page background
-val StencillaCardWhite     get() = tone(0xFFFFFFFF, 0xFF1C1C1A)
-val StencillaLightGray     get() = tone(0xFFD5D5D0, 0xFF3A3A37)
+val StencillaOffWhite      get() = tone(0xFFF2F2F0, 0xFF000000)   // page background
+val StencillaCardWhite     get() = tone(0xFFFFFFFF, 0xFF121212)
+val StencillaLightGray     get() = tone(0xFFD5D5D0, 0xFF343432)
 val StencillaGray          get() = tone(0xFF5A5A57, 0xFFA6A6A1)
 val StencillaDarkGray      get() = tone(0xFF3A3A38, 0xFFD2D2CD)
 val StencillaBlack         get() = tone(0xFF111111, 0xFFF2F2F0)
 
 // Quiet panel for AI and suggestion sections
-val StencillaLavender      get() = tone(0xFFE9E9E5, 0xFF2A2A28)
+val StencillaLavender      get() = tone(0xFFE9E9E5, 0xFF1F1F1E)
 val StencillaLavenderDark  get() = tone(0xFFB4482A, 0xFFE58A69)
 
 

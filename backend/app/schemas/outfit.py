@@ -67,7 +67,8 @@ class OutfitResponse(BaseModel):
 
 class PictureSlot(BaseModel):
     slot: str = Field(min_length=1, max_length=20)
-    description: str = Field(min_length=1, max_length=160)
+    description: str = Field(min_length=1, max_length=400)
+    photo: int | None = Field(default=None, ge=0)
 
 
 class ClothingTagResponse(BaseModel):

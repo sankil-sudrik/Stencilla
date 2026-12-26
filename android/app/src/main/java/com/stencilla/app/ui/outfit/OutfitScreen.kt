@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,6 +50,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import androidx.compose.material3.Slider
@@ -82,6 +84,7 @@ fun OutfitScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SColors.PlannerBg),
                 title = { Text("Today") },
                 actions = { TextButton(onClick = onViewPlanner) { Text("Planner") }; TextButton(onClick = onViewHistory) { Text("History") } },
             )
@@ -256,7 +259,7 @@ fun OutfitScreen(
                         }
                     }
                     Text(
-                        "Sends up to 4 of these clothing photos to an AI picture service.",
+                        "Sends the photos of these clothes to an AI picture service.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

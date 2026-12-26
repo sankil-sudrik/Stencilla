@@ -8,6 +8,7 @@ import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.dto.CategoryCountDto
 import com.stencilla.app.data.remote.dto.ColorEntryDto
 import com.stencilla.app.data.remote.dto.SmartCategoryDto
+import com.stencilla.app.data.repository.ClosetBackup
 import com.stencilla.app.data.repository.WardrobeAnalyticsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -38,10 +39,14 @@ class ClosetViewModel @Inject constructor(
     private val clothingDao: ClothingItemDao,
     private val outfitDao: OutfitDao,
     private val analyticsRepo: WardrobeAnalyticsRepository,
+    backup: ClosetBackup,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ClosetUiState())
     val uiState: StateFlow<ClosetUiState> = _uiState.asStateFlow()
+
+    /** True while the closet is being fetched from the account. */
+    val restoring: StateFlow<Boolean> = backup.restoring
 
     private var searchJob: Job? = null
 

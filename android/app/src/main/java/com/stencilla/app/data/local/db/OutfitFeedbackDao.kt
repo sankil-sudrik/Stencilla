@@ -1,9 +1,16 @@
 package com.stencilla.app.data.local.db
 
 import androidx.room.*
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OutfitFeedbackDao {
+    @Query("SELECT * FROM outfit_feedback")
+    fun observeAll(): Flow<List<OutfitFeedbackEntity>>
+
+    @Query("SELECT * FROM outfit_feedback")
+    suspend fun getAll(): List<OutfitFeedbackEntity>
+
     @Query("SELECT * FROM outfit_feedback ORDER BY createdAt DESC LIMIT :n")
     suspend fun recent(n: Int): List<OutfitFeedbackEntity>
 

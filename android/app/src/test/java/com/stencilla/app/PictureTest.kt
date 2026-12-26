@@ -1,0 +1,42 @@
+package com.stencilla.app
+
+import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.repository.backupJson
+import com.stencilla.app.data.repository.mainPiecesFirst
+import com.stencilla.app.data.repository.pictureText
+import com.stencilla.app.data.repository.sharePhotos
+import com.stencilla.app.data.repository.toBackup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class PictureTest {
+    private fun piece(category: String?) = ClothingItemEntity(id = "id-$category", localImagePath = "/phone/photo.jpg", category = category)
+
+    @Test
+    fun `every piece gets a photo and the most important ones their own`() {
+        assertEquals(emptyList<IntRange>(), sharePhotos(0, 4))
+        assertEquals(listOf(0..0, 1..1), sharePhotos(2, 4))
+        assertEquals(listOf(0..0, 1..1, 2..2, 3..4), sharePhotos(5, 4))
+        assertEquals((0..12).toList(), sharePhotos(13, 4).flatten())
+        assertEquals(listOf("dress", "shoes", "bag", "watch", null), listOf(piece("watch"), piece(null), piece("bag"), piece("dress"), piece("shoes"))
+            .mainPiecesFirst().map { it.category })
+    }
+
+    @Test
+    fun `the colour code is only used without a photo`() {
+        val tee = piece("top").copy(colorPrimary = "navy", colorPrimaryHex = "#1F2A44", fit = "relaxed", subcategory = "t-shirt", aiImageDescription = "Crew neck.")
+        assertEquals("navy, relaxed fit, t-shirt. Crew neck.", tee.pictureText(hasPhoto = true))
+        assertEquals("navy in color #1F2A44, relaxed fit, t-shirt. Crew neck.", tee.pictureText(hasPhoto = false))
+        assertEquals("clothing item", piece(null).pictureText(true))
+        assertEquals(400, tee.copy(aiImageDescription = "x".repeat(900)).pictureText(true).length)
+    }
+
+    @Test
+    fun `a backed up piece keeps its details but not the path on this phone`() {
+        val saved = piece("top").copy(brand = "Uniqlo", wearCount = 3).toBackup(showsOriginal = false).toString()
+        assertFalse(saved.contains("/phone/"))
+        val back = backupJson.decodeFromString<ClothingItemEntity>(saved)
+        assertEquals("Uniqlo" to 3, back.brand to back.wearCount)
+    }
+}

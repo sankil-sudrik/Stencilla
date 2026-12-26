@@ -24,6 +24,7 @@ class PlannerRepository @Inject constructor(
     private val clothingDao: ClothingItemDao,
 ) {
     private val pushLock = Mutex()
+    private val syncLock = Mutex()   // two at once would add the same events twice
 
     fun observeAll(): Flow<List<PlannerEventEntity>> = dao.observeAll()
 
@@ -40,10 +41,11 @@ class PlannerRepository @Inject constructor(
         return dao.getByMonth(prefix)
     }
 
-    /** Sync upcoming events from server. */
-    suspend fun sync() {
+    /** Sends events saved offline, then fetches all from the server. */
+    suspend fun sync() = syncLock.withLock {
         try {
-            val remote = api.upcomingEvents(days = 30)
+            dao.getAll().filter { it.serverId == null }.forEach { push(it) }
+            val remote = api.listEvents()
             remote.forEach { dto ->
                 val existing = dao.getAll().firstOrNull { it.serverId == dto.id }
                 dao.insert(dtoToEntity(dto, existing?.id ?: 0))

@@ -2,8 +2,10 @@ package com.stencilla.app.data.local.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
+@Serializable
 @Entity(tableName = "outfits")
 data class OutfitEntity(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),

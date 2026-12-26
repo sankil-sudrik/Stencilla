@@ -42,6 +42,7 @@ fun OutfitHistoryScreen(onBack: () -> Unit, viewModel: OutfitHistoryViewModel = 
         containerColor = SColors.BgPage,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SColors.PlannerBg),
                 title = { Text("Outfit ideas") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }

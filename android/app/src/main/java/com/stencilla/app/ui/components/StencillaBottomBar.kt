@@ -27,7 +27,7 @@ fun StencillaBottomBar(currentRoute: String?, onNavigate: (String) -> Unit) {
         Triple(Routes.PLANNER, StencillaIcons.Calendar, "Planner"),
         Triple(Routes.PROFILE, StencillaIcons.Person,   "Profile"),
     )
-    Column(Modifier.fillMaxWidth().background(SColors.Surface)) {
+    Column(Modifier.fillMaxWidth().background(SColors.PlannerBg)) { // white, or pure black in dark mode
         HorizontalDivider(color = SColors.G1)
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(66.dp).padding(horizontal = 10.dp).selectableGroup()) {
             tabs.forEach { (route, icon, label) ->

@@ -51,6 +51,7 @@ fun ClosetScreen(
     onNavigateToSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    val restoring by viewModel.restoring.collectAsState()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val shelves = remember(state.filteredItems) { shelves(state.filteredItems) }
@@ -69,6 +70,9 @@ fun ClosetScreen(
         )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             when {
+                state.allItems.isEmpty() && restoring -> item {
+                    Message("Getting your clothes…", "Looking for clothes saved in your account. This can take a minute.") { InkButton("Add clothes", onAddItem, outlined = true) }
+                }
                 state.allItems.isEmpty() -> item {
                     Message("Your closet is empty", "Photograph your first piece. Outfits are built from the clothes you add here.") {
                         InkButton("Add clothes", onAddItem)

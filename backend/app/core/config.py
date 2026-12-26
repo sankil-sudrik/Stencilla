@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     # Outfit pictures (Cloudflare Workers AI). Leave empty to switch the feature off.
     CLOUDFLARE_ACCOUNT_ID: str = ""
     CLOUDFLARE_API_TOKEN: str = ""
+    CLOUDFLARE_IMAGE_MODEL: str = "@cf/black-forest-labs/flux-2-klein-4b"  # any FLUX.2 model takes the same request
 
     RENDER: bool = False  # Render sets this to true on every service
 

@@ -3,6 +3,8 @@ package com.stencilla.app.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.repository.AuthRepository
+import com.stencilla.app.data.repository.BackupProgress
+import com.stencilla.app.data.repository.ClosetBackup
 import com.stencilla.app.data.repository.SettingsRepository
 import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,10 +19,14 @@ data class AccountUiState(val isBusy: Boolean = false, val error: String? = null
 class SettingsViewModel @Inject constructor(
     private val settingsRepo: SettingsRepository,
     private val authRepo: AuthRepository,
+    backup: ClosetBackup,
 ) : ViewModel() {
 
     val theme: StateFlow<String> = settingsRepo.themeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
+
+    val backedUp: StateFlow<BackupProgress> = backup.progress
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BackupProgress())
 
     private val _account = MutableStateFlow(AccountUiState())
     val account: StateFlow<AccountUiState> = _account.asStateFlow()

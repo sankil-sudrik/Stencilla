@@ -10,6 +10,7 @@ import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.ml.OnDeviceLabeler
 import com.stencilla.app.ml.PieceCutter
 import com.stencilla.app.util.ImageFileUtil
+import com.stencilla.app.util.ImageFileUtil.CUT
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
@@ -41,7 +42,9 @@ class WardrobeRepository @Inject constructor(
         try {
             val roughLabel = onDeviceLabeler.labelImage(context, imageUri)
             val tags = try {
-                api.tagClothingItem(ImageFileUtil.fileToMultipart(localFile))
+                val photo = withContext(Dispatchers.IO) { ImageFileUtil.smallJpeg(context, localFile, TAG_PHOTO_SIZE) }
+                    ?: error("This photo could not be opened. Please choose another one.")
+                api.tagClothingItem(ImageFileUtil.jpegPart("image", photo))
             } catch (error: Exception) {
                 if (error is CancellationException || category == null) throw error
                 null
@@ -132,7 +135,7 @@ class WardrobeRepository @Inject constructor(
     }
 
     private companion object {
-        const val CUT = ".cut.webp"
         const val CUT_TRIES = 10
+        const val TAG_PHOTO_SIZE = 1280   // enough to read fabric and prints, small enough for slow mobile data
     }
 }

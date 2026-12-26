@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
+from app.models.closet import ClosetRecord
 from app.models.planner import PlannerEvent, StyleNote
 from app.models.user import User
 from app.schemas.user import PasswordChange, PasswordConfirm, TokenResponse, UserLogin, UserRegister
@@ -67,5 +68,6 @@ def delete_account(payload: PasswordConfirm, user: User = Depends(get_current_us
     _check_password(user.email, payload.password, user, _wrong_password())
     db.query(StyleNote).filter(StyleNote.user_id == user.id).delete()
     db.query(PlannerEvent).filter(PlannerEvent.user_id == user.id).delete()
+    db.query(ClosetRecord).filter(ClosetRecord.user_id == user.id).delete()
     db.delete(user)
     db.commit()

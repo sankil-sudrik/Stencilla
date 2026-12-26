@@ -7,28 +7,28 @@ import com.stencilla.app.ui.theme.tone
 
 /** Colour tokens shared by every screen. One set for the whole app: grey page, near-black ink, one rust accent. */
 object SColors {
-    val BgPage      get() = tone(0xFFF2F2F0, 0xFF121211)
+    val BgPage      get() = tone(0xFFF2F2F0, 0xFF000000)
     val Brand       = Color(0xFFB4482A)
     val BrandDark   get() = tone(0xFFB4482A, 0xFFE58A69)
     val Error       get() = tone(0xFFB3261E, 0xFFF2857D)
-    val Surface     get() = tone(0xFFFFFFFF, 0xFF1C1C1A)
+    val Surface     get() = tone(0xFFFFFFFF, 0xFF121212)
 
     // Neutral ramp (refined)
     val G1 get() = tone(0xFF111111, 0xFFF2F2F0)   // primary text
     val G2 get() = tone(0xFF3A3A38, 0xFFD2D2CD)   // secondary text strong
     val G3 get() = tone(0xFF5A5A57, 0xFFA6A6A1)   // secondary text
     val G4 get() = tone(0xFF5A5A57, 0xFFA6A6A1)   // tertiary text
-    val G5 get() = tone(0xFFD5D5D0, 0xFF3A3A37)   // inactive dot
-    val G6 get() = tone(0xFFD5D5D0, 0xFF3A3A37)   // hairline borders
-    val G7 get() = tone(0xFFE9E9E5, 0xFF2A2A28)   // surface alt
+    val G5 get() = tone(0xFFD5D5D0, 0xFF343432)   // inactive dot
+    val G6 get() = tone(0xFFD5D5D0, 0xFF343432)   // hairline borders
+    val G7 get() = tone(0xFFE9E9E5, 0xFF1F1F1E)   // surface alt
 
     // Planner tab uses slightly different base tones
-    val PlannerBg       get() = tone(0xFFFFFFFF, 0xFF0E0E0E)
+    val PlannerBg       get() = tone(0xFFFFFFFF, 0xFF000000)
     val PlannerBrand    = Color(0xFFB4482A)
-    val PlannerSoft     get() = tone(0xFFE9E9E5, 0xFF2A2A28)
+    val PlannerSoft     get() = tone(0xFFE9E9E5, 0xFF1F1F1E)
 
     // Profile tab tones
-    val ProfileBg       get() = tone(0xFFF2F2F0, 0xFF121211)
+    val ProfileBg       get() = tone(0xFFF2F2F0, 0xFF000000)
     val ProfileBrand    = Color(0xFFB4482A)
 
     // Closet tab
@@ -39,9 +39,9 @@ object SColors {
     val PlannerPhotoBg get() = tone(0xFFEFEFED, 0xFFD9D9D4)
 
     // Image placeholders
-    val Placeholder1 get() = tone(0xFFE9E9E5, 0xFF2A2A28)
-    val Placeholder2 get() = tone(0xFFE9E9E5, 0xFF2A2A28)
-    val Placeholder3 get() = tone(0xFFE9E9E5, 0xFF2A2A28)
+    val Placeholder1 get() = tone(0xFFE9E9E5, 0xFF1F1F1E)
+    val Placeholder2 get() = tone(0xFFE9E9E5, 0xFF1F1F1E)
+    val Placeholder3 get() = tone(0xFFE9E9E5, 0xFF1F1F1E)
 }
 
 /** Spacing tokens. */
