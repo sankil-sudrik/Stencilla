@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.WardrobeRepository
 import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,13 +16,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** A piece the AI found in the photo. [twin] is the piece in the closet that it seems to be. */
+data class FoundPiece(val item: ClothingItemEntity, val twin: ClothingItemEntity?, val picked: Boolean = twin == null)
+
 data class AddItemUiState(
     val selectedImageUri: Uri? = null,
     val isUploading: Boolean = false,
     val errorMessage: String? = null,
     /** Only asked for when the AI could not read the photo. */
     val category: String? = null,
+    /** Waiting for the user's choice; empty when there is nothing to ask. */
+    val found: List<FoundPiece> = emptyList(),
     val savedItemId: String? = null,
+    val done: Boolean = false,
 )
 
 @HiltViewModel
@@ -34,12 +41,12 @@ class AddItemViewModel @Inject constructor(
     val uiState: StateFlow<AddItemUiState> = _uiState.asStateFlow()
 
     fun onImageSelected(uri: Uri) {
-        discardCapture()
+        discardPhotos()
         _uiState.value = AddItemUiState(selectedImageUri = uri)
     }
 
     fun clearSelection() {
-        discardCapture()
+        discardPhotos()
         _uiState.value = AddItemUiState()
     }
 
@@ -52,18 +59,40 @@ class AddItemViewModel @Inject constructor(
         _uiState.update { it.copy(isUploading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val item = wardrobeRepository.addItem(context, uri, current.category)
-                _uiState.update { it.copy(isUploading = false, savedItemId = item.id) }
+                val found = wardrobeRepository.findPieces(context, uri, current.category).map { FoundPiece(it, wardrobeRepository.twinOf(it)) }
+                _uiState.update { it.copy(isUploading = false, found = found) }
+                if (found.size == 1 && found[0].twin == null) add()   // nothing to ask
             } catch (e: Exception) {
                 _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
             }
         }
     }
 
-    override fun onCleared() = discardCapture()
+    fun pick(id: String, picked: Boolean) = _uiState.update { state ->
+        state.copy(found = state.found.map { if (it.item.id == id) it.copy(picked = picked) else it })
+    }
 
-    /** Camera captures stay in the cache until removed. A gallery photo belongs to the user and is never touched. */
-    private fun discardCapture() {
+    fun add() {
+        val current = _uiState.value
+        if (current.isUploading) return
+        _uiState.update { it.copy(isUploading = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val (chosen, rest) = current.found.partition { it.picked }
+                wardrobeRepository.save(context, chosen.map { it.item })
+                wardrobeRepository.discard(rest.map { it.item })
+                _uiState.update { it.copy(isUploading = false, savedItemId = chosen.singleOrNull()?.item?.id, done = true) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
+            }
+        }
+    }
+
+    override fun onCleared() = discardPhotos()
+
+    /** Camera captures and the found pieces stay in the cache until removed. A gallery photo belongs to the user and is never touched. */
+    private fun discardPhotos() {
+        wardrobeRepository.discard(_uiState.value.found.map { it.item })
         val uri = _uiState.value.selectedImageUri ?: return
         if (uri.authority == "${context.packageName}.fileprovider") {
             runCatching { context.contentResolver.delete(uri, null, null) }

@@ -17,7 +17,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -28,6 +27,7 @@ import com.stencilla.app.data.local.db.title
 import com.stencilla.app.data.repository.OutfitLook
 import com.stencilla.app.ui.components.OutfitPicture
 import com.stencilla.app.ui.components.mainShade
+import com.stencilla.app.ui.components.needsOutline
 import com.stencilla.app.ui.components.pinkedEdge
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.theme.BodyText
@@ -62,8 +62,7 @@ private fun Swatch(piece: ClothingItemEntity, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
         Box(
             Modifier.weight(1f).fillMaxWidth().heightIn(min = 12.dp).clip(Cloth).background(color ?: SColors.G7)
-                // a shade close to the page would have no edge
-                .then(if (color == null || (color.luminance() > .85f) == (SColors.Surface.luminance() > .5f)) Modifier.border(1.dp, SColors.G5, Cloth) else Modifier),
+                .then(if (color.needsOutline()) Modifier.border(1.dp, SColors.G5, Cloth) else Modifier),
         )
         Text(
             piece.title, style = BodyText, fontSize = 14.sp, lineHeight = 17.5.sp, fontWeight = FontWeight.SemiBold, color = SColors.G1,

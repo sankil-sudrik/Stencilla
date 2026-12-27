@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.repository.MannequinRepository
 import com.stencilla.app.data.local.db.title
 import com.stencilla.app.ui.components.ChipOption
 import com.stencilla.app.ui.components.Chips
@@ -35,6 +37,8 @@ import com.stencilla.app.ui.components.mainShade
 import com.stencilla.app.ui.components.shade
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.util.ImageFileUtil
+import androidx.compose.ui.text.style.TextAlign
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -60,21 +64,12 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            AsyncImage(
-                model = File(item.localImagePath), contentDescription = item.title, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
-                    .padding(if (item.localImagePath.endsWith(".webp")) 16.dp else 0.dp),
-            )
-            if (remember(item.localImagePath) { viewModel.otherPhoto(item) } != null) {
-                TextButton(onClick = { viewModel.switchPhoto(item) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (item.localImagePath.endsWith(".webp")) "Show the original photo" else "Show the cut-out", fontSize = 13.sp, color = SColors.BrandDark)
-                }
-            }
+            Picture(item, viewModel)
             Stats(item)
             if (item.needsClarification) FormCard {
                 Heading("The AI wasn't sure")
                 Text(item.clarificationQuestion ?: "Please check the details below.", fontSize = 13.sp, color = SColors.G2)
-                TextButton(onClick = { viewModel.editTags { this } }) { Text("Looks right", color = SColors.ProfileBrand) }
+                TextButton(onClick = { viewModel.editTags { this } }) { Text("Looks right", color = SColors.BrandDark) }
             }
             Tags(item, viewModel::editTags)
             OwnerDetails(item, viewModel::edit)
@@ -90,8 +85,38 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
         title = { Text("Remove this piece?") },
         text = { Text("Its photo and details are deleted from this phone. This can't be undone.") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; viewModel.delete(onBack) }) { Text("Remove", color = SColors.Error) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep it") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep it", color = SColors.BrandDark) } },
     )
+}
+
+/** The piece on the mannequin, with ways to look at the real photo and to draw it anew. */
+@Composable
+private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val path = item.localImagePath
+    val drawing by viewModel.drawing.collectAsState()
+    val next = remember(path, drawing) { viewModel.nextPhoto(item)?.path }
+    val drawn = remember(path, drawing) { File(ImageFileUtil.originalPath(path) + ImageFileUtil.WORN).exists() }
+    val failed = (drawing.failures[item.id] ?: 0) >= MannequinRepository.MAX_FAILURES
+    AsyncImage(
+        model = File(path), contentDescription = item.title, contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxWidth().aspectRatio(if (path.endsWith(ImageFileUtil.WORN)) 3f / 4f else 1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
+            .padding(if (path.endsWith(ImageFileUtil.CUT)) 16.dp else 0.dp),
+    )
+    if (!drawn) Text(
+        when {
+            failed -> "The mannequin picture did not work out."
+            drawing.usedUp -> "Today's free pictures are used up. This piece is drawn on the mannequin later."
+            else -> "Drawing it on the mannequin…"
+        },
+        Modifier.padding(top = 10.dp), fontSize = 13.sp, color = SColors.G3, textAlign = TextAlign.Center,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (next != null) TextButton({ viewModel.switchPhoto(item) }) {
+            val label = if (next.endsWith(ImageFileUtil.WORN)) "Show on the mannequin" else if (next.endsWith(ImageFileUtil.CUT)) "Show the cut-out" else "Show the photo"
+            Text(label, fontSize = 13.sp, color = SColors.BrandDark)
+        }
+        if (drawn || failed) TextButton({ viewModel.drawAgain(item) }) { Text("Draw again", fontSize = 13.sp, color = SColors.BrandDark) }
+    }
 }
 
 @Composable
@@ -168,5 +193,5 @@ private fun ChoiceRow(label: String, options: List<ChipOption>, selected: String
 @Composable
 private fun Value(text: String?, color: Color? = null) {
     color?.let { ColorDot(it, 16.dp) }
-    Text(text ?: "Add", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (text == null) SColors.ProfileBrand else SColors.G1)
+    Text(text ?: "Add", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (text == null) SColors.BrandDark else SColors.G1)
 }

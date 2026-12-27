@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
@@ -40,6 +41,9 @@ fun shade(hex: String?, name: String?): Color? =
     hex?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: name?.let(::swatch)
 
 val ClothingItemEntity.mainShade: Color? get() = shade(colorPrimaryHex, colorPrimary)
+
+/** A shade close to the page would have no edge of its own. */
+fun Color?.needsOutline() = this == null || (luminance() > .85f) == (SColors.Surface.luminance() > .5f)
 
 @Composable
 fun ColorDot(color: Color, size: Dp, description: String? = null, modifier: Modifier = Modifier) {

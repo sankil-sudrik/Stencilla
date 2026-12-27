@@ -7,10 +7,12 @@ import android.util.Log
 import com.stencilla.app.data.local.db.ClothingItemDao
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.ApiService
+import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.ml.OnDeviceLabeler
 import com.stencilla.app.ml.PieceCutter
 import com.stencilla.app.util.ImageFileUtil
 import com.stencilla.app.util.ImageFileUtil.CUT
+import com.stencilla.app.util.ImageFileUtil.WORN
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
@@ -22,6 +24,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 @Singleton
 class WardrobeRepository @Inject constructor(
@@ -35,50 +38,72 @@ class WardrobeRepository @Inject constructor(
     fun observeByCategory(category: String): Flow<List<ClothingItemEntity>> = dao.observeByCategory(category)
 
     /**
-     * The AI fills in the details from the photo. When it cannot, the piece is still saved if the user said
-     * what it is ([category]); without that the error is passed on and nothing is kept.
+     * The clothes in a photo, each with a picture of its own and the details the AI saw. Nothing is in the closet
+     * until [save]. When the AI cannot help, there is still one piece if the user said what it is ([category]).
      */
-    suspend fun addItem(context: Context, imageUri: Uri, category: String? = null): ClothingItemEntity {
-        val localFile = ImageFileUtil.copyToInternalStorage(context, imageUri)
+    suspend fun findPieces(context: Context, imageUri: Uri, category: String? = null): List<ClothingItemEntity> = withContext(Dispatchers.IO) {
+        val source = ImageFileUtil.copyToCache(context, imageUri)
+        val pictures = mutableListOf<File>()
         try {
-            val roughLabel = onDeviceLabeler.labelImage(context, imageUri)
-            val tags = try {
-                val photo = withContext(Dispatchers.IO) { ImageFileUtil.smallJpeg(context, localFile, ImageFileUtil.STORED_SIZE) }
-                    ?: error("This photo could not be opened. Please choose another one.")
-                localFile.writeBytes(photo)   // only the small copy is kept
-                api.tagClothingItem(ImageFileUtil.jpegPart("image", photo))
+            val photo = ImageFileUtil.smallJpeg(context, source, ImageFileUtil.STORED_SIZE)
+                ?: error("This photo could not be opened. Please choose another one.")
+            val found = try {
+                api.findPieces(ImageFileUtil.jpegPart("image", photo)).pieces
             } catch (error: Exception) {
                 if (error is CancellationException || category == null) throw error
-                null
+                emptyList()
             }
-            val entity = ClothingItemEntity(
-                id = UUID.randomUUID().toString(),
-                localImagePath = localFile.absolutePath,
-                onDeviceLabel = roughLabel,
-                category = category ?: tags?.category,
-                subcategory = tags?.subcategory,
-                colorPrimary = tags?.colorPrimary,
-                colorSecondary = tags?.colorSecondary,
-                colorPrimaryHex = tags?.colorPrimaryHex,
-                colorSecondaryHex = tags?.colorSecondaryHex,
-                pattern = tags?.pattern,
-                formality = tags?.formality,
-                season = tags?.season,
-                material = tags?.material,
-                fit = tags?.fit,
-                condition = "good",
-                aiImageDescription = tags?.aiImageDescription,
-                needsClarification = tags?.needsClarification ?: false,
-                clarificationQuestion = tags?.clarificationQuestion,
-                aiTagged = true, // means "has tags": outfits only use items with this set
+            val pieces = if (category == null) found else listOf(
+                found.find { it.category == category } ?: (found.firstOrNull() ?: ClothingTagResponse()).copy(category = category)
             )
-            dao.insert(entity)
-            return entity
+            pieces.map { tags ->
+                val picture = File(source.parentFile, "${UUID.randomUUID()}.jpg").also(pictures::add)
+                picture.writeBytes(tags.box?.takeIf { found.size > 1 }?.let { ImageFileUtil.crop(context, source, it, ImageFileUtil.STORED_SIZE) } ?: photo)
+                ClothingItemEntity(
+                    id = UUID.randomUUID().toString(),
+                    localImagePath = picture.path,
+                    onDeviceLabel = onDeviceLabeler.labelImage(context, Uri.fromFile(picture)),
+                    category = tags.category,
+                    subcategory = tags.subcategory,
+                    colorPrimary = tags.colorPrimary,
+                    colorSecondary = tags.colorSecondary,
+                    colorPrimaryHex = tags.colorPrimaryHex,
+                    colorSecondaryHex = tags.colorSecondaryHex,
+                    pattern = tags.pattern,
+                    formality = tags.formality,
+                    season = tags.season,
+                    material = tags.material,
+                    fit = tags.fit,
+                    condition = "good",
+                    aiImageDescription = tags.aiImageDescription,
+                    needsClarification = tags.needsClarification,
+                    clarificationQuestion = tags.clarificationQuestion,
+                    aiTagged = true, // means "has tags": outfits only use items with this set
+                )
+            }
         } catch (error: Exception) {
-            localFile.delete() // a failed upload must not leave an untracked wardrobe photo behind
+            pictures.forEach { it.delete() }
             throw error
+        } finally {
+            source.delete()
         }
     }
+
+    /** Puts pieces from [findPieces] into the closet. Their pictures leave the cache, which Android may empty. */
+    suspend fun save(context: Context, pieces: List<ClothingItemEntity>) = withContext(Dispatchers.IO + NonCancellable) {
+        val folder = ImageFileUtil.wardrobeDir(context)
+        pieces.forEach { piece ->
+            val picture = File(piece.localImagePath)
+            val kept = picture.copyTo(File(folder, picture.name), overwrite = true)
+            dao.insert(piece.copy(localImagePath = kept.path))
+            picture.delete()
+        }
+    }
+
+    fun discard(pieces: List<ClothingItemEntity>) = pieces.forEach { File(it.localImagePath).delete() }
+
+    /** The piece in the closet that [piece] seems to be, if any. */
+    suspend fun twinOf(piece: ClothingItemEntity): ClothingItemEntity? = dao.getAll().find { looksLikeSame(piece, it) }
 
     suspend fun getItem(id: String): ClothingItemEntity? = dao.getById(id)
 
@@ -98,9 +123,9 @@ class WardrobeRepository @Inject constructor(
 
     /** False when it should be tried again later. */
     private suspend fun cutOut(item: ClothingItemEntity): Boolean {
-        val photo = File(item.localImagePath)
+        val photo = File(ImageFileUtil.originalPath(item.localImagePath))
         val cut = File(photo.path + CUT)
-        if (photo.path.endsWith(CUT) || cut.exists() || !photo.exists()) return true
+        if (cut.exists() || !photo.exists()) return true
         val piece = try {
             cutter.cut(photo)
         } catch (error: Exception) {
@@ -115,29 +140,43 @@ class WardrobeRepository @Inject constructor(
                 val partial = File(cut.path + ".part")
                 @Suppress("DEPRECATION")   // its replacement needs Android 11
                 partial.outputStream().use { piece.compress(Bitmap.CompressFormat.WEBP, 90, it) }
-                if (partial.renameTo(cut)) dao.setPhoto(item.id, cut.path)
+                // The mannequin picture may already be there: it stays.
+                if (partial.renameTo(cut) && dao.getById(item.id)?.localImagePath == photo.path) dao.setPhoto(item.id, cut.path)
             }
         }
         return true
     }
 
-    /** The other version of the photo, if there is one: the original for a cut-out, the cut-out for an original. */
-    fun otherPhoto(item: ClothingItemEntity): File? {
-        val path = item.localImagePath
-        return File(if (path.endsWith(CUT)) path.removeSuffix(CUT) else path + CUT).takeIf { it.length() > 0 }
+    /** The next version of the picture: on the mannequin, cut out, as photographed. Null when there is only one. */
+    fun nextPhoto(item: ClothingItemEntity): File? {
+        val photo = ImageFileUtil.originalPath(item.localImagePath)
+        val versions = listOf(photo + WORN, photo + CUT, photo).map(::File).filter { it.length() > 0 }
+        return if (versions.size < 2) null else versions[(versions.indexOfFirst { it.path == item.localImagePath } + 1) % versions.size]
     }
 
     suspend fun setPhoto(id: String, photo: File) = dao.setPhoto(id, photo.path)
 
     suspend fun deleteItem(item: ClothingItemEntity) {
-        val photo = (dao.getById(item.id) ?: item).localImagePath.removeSuffix(CUT)
+        val photo = ImageFileUtil.originalPath((dao.getById(item.id) ?: item).localImagePath)
         dao.delete(item)
-        photos.deleteCopies(setOf("item-${item.id}"))
-        File(photo).delete()
-        File(photo + CUT).delete()
+        photos.deleteCopies(setOf("item-${item.id}", "worn-${item.id}"))
+        listOf(photo, photo + CUT, photo + WORN).forEach { File(it).delete() }
     }
 
     private companion object {
         const val CUT_TRIES = 10
     }
+}
+
+/** Goes by the details the AI saw, so it is only a reason to ask the user. */
+internal fun looksLikeSame(a: ClothingItemEntity, b: ClothingItemEntity): Boolean {
+    fun words(text: String?) = text.orEmpty().lowercase().replace("-", "").split(Regex("[^a-z]+")).filter { it.length > 2 }.toSet()
+    fun same(x: String?, y: String?) = x.orEmpty().trim().equals(y.orEmpty().trim(), ignoreCase = true)
+    fun rgb(hex: String?) = hex?.removePrefix("#")?.takeIf { it.length == 6 }?.toIntOrNull(16)?.let { listOf(it shr 16, it shr 8 and 255, it and 255) }
+    val colorA = rgb(a.colorPrimaryHex)
+    val colorB = rgb(b.colorPrimaryHex)
+    val sameColor = (a.colorPrimary != null && same(a.colorPrimary, b.colorPrimary)) ||
+        (colorA != null && colorB != null && colorA.zip(colorB).all { (x, y) -> abs(x - y) <= 28 })
+    return same(a.category, b.category) && same(a.pattern, b.pattern) && sameColor &&
+        words(a.subcategory).intersect(words(b.subcategory)).isNotEmpty()
 }

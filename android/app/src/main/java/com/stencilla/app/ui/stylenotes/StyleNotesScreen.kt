@@ -1,11 +1,14 @@
 package com.stencilla.app.ui.stylenotes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -17,6 +20,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.data.local.db.StyleNoteEntity
+import com.stencilla.app.ui.components.Field
+import com.stencilla.app.ui.components.SubPageHeader
+import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.SSpace
+import com.stencilla.app.ui.designsystem.components.InkButton
+import com.stencilla.app.ui.designsystem.components.InkIconButton
 import com.stencilla.app.ui.theme.*
 
 @Composable
@@ -28,41 +37,13 @@ fun StyleNotesScreen(
     var showAddSheet by remember { mutableStateOf(false) }
     var editingNote by remember { mutableStateOf<StyleNoteEntity?>(null) }
 
-    Scaffold(
-        containerColor = StencillaOffWhite,
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = StencillaDarkGray)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("Style Notes", style = MaterialTheme.typography.titleLarge, color = StencillaDarkGray)
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { showAddSheet = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Add note", tint = StencillaTerracotta)
-                }
-            }
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddSheet = true },
-                containerColor = StencillaTerracotta,
-                contentColor = OnBrand,
-                shape = RoundedCornerShape(3.dp),
-            ) {
-                Icon(Icons.Outlined.Edit, contentDescription = "New Note")
-            }
+    Column(Modifier.fillMaxSize().background(SColors.BgPage).statusBarsPadding()) {
+        SubPageHeader("Style notes", onBack) {
+            InkIconButton(StencillaIcons.Plus, "Add note", { showAddSheet = true }, Modifier.padding(end = 12.dp), filled = true)
         }
-    ) { padding ->
         if (notes.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -82,7 +63,7 @@ fun StyleNotesScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -133,7 +114,6 @@ private fun StyleNoteCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(3.dp),
         colors = CardDefaults.cardColors(containerColor = StencillaCardWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -152,7 +132,7 @@ private fun StyleNoteCard(
                     IconButton(onClick = { showMenu = true }, modifier = Modifier.size(28.dp)) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = "More", tint = StencillaGray)
                     }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, border = BorderStroke(1.dp, SColors.G6)) {
                         DropdownMenuItem(
                             text = { Text("Edit") },
                             onClick = { showMenu = false; onClick() },
@@ -197,56 +177,22 @@ private fun NoteEditorSheet(
     var body by remember { mutableStateOf(initial?.body ?: "") }
     var tags by remember { mutableStateOf(initial?.tags ?: "") }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = StencillaCardWhite) {
-        Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-            Text(
-                if (initial == null) "New Style Note" else "Edit Note",
-                style = MaterialTheme.typography.titleMedium,
-                color = StencillaDarkGray,
-            )
-            Spacer(Modifier.height(20.dp))
-            OutlinedTextField(
-                value = title, onValueChange = { title = it },
-                label = { Text("Title") }, modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(3.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = StencillaTerracotta,
-                    focusedLabelColor = StencillaTerracotta,
-                ),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = body, onValueChange = { body = it },
-                label = { Text("Notes (optional)") },
-                modifier = Modifier.fillMaxWidth().height(120.dp),
-                maxLines = 6, shape = RoundedCornerShape(3.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = StencillaTerracotta,
-                    focusedLabelColor = StencillaTerracotta,
-                ),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = tags, onValueChange = { tags = it },
-                label = { Text("Tags (comma-separated, e.g. minimal,summer)") },
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(3.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = StencillaTerracotta,
-                    focusedLabelColor = StencillaTerracotta,
-                ),
-            )
-            Spacer(Modifier.height(24.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = onDismiss, modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(3.dp),
-                    border = ButtonDefaults.outlinedButtonBorder.copy(),
-                ) { Text("Cancel", color = StencillaGray) }
-                Button(
-                    onClick = { if (title.isNotBlank()) onSave(title, body.takeIf { it.isNotBlank() }, tags.takeIf { it.isNotBlank() }) },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(3.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StencillaTerracotta),
-                ) { Text("Save", color = OnBrand) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = SColors.Surface) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SSpace.ScreenH).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(if (initial == null) "New style note" else "Edit note", style = heading(24), color = SColors.G1)
+            Field("Title", title, { title = it })
+            Field("Notes (optional)", body, { body = it }, lines = 4)
+            Field("Tags, e.g. minimal, summer", tags, { tags = it })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                InkButton("Cancel", onDismiss, Modifier.weight(1f), outlined = true)
+                InkButton(
+                    "Save",
+                    { onSave(title, body.takeIf { it.isNotBlank() }, tags.takeIf { it.isNotBlank() }) },
+                    Modifier.weight(1f), enabled = title.isNotBlank(),
+                )
             }
         }
     }

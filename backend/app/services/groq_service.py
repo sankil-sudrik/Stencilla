@@ -80,16 +80,36 @@ def _clean_tags(tags: dict) -> dict:
     return tags
 
 
-def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
+MAX_PIECES = 6
+
+
+def _clean_box(box: object) -> list[int] | None:
+    """[left, top, right, bottom] on a 0-1000 scale, or None when it can't be used to cut the piece out of the photo."""
+    if not (isinstance(box, list) and len(box) == 4 and all(type(n) in (int, float) and 0 <= n <= 1000 for n in box)):
+        return None
+    left, top, right, bottom = map(round, box)
+    return [left, top, right, bottom] if right - left >= 20 and bottom - top >= 20 else None
+
+
+def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg") -> list[dict]:
+    """The tags of every piece in the photo and where it is, the main one first."""
     b64 = base64.standard_b64encode(image_bytes).decode()
     prompt = (
-        "You are a fashion AI. Analyze this clothing photo and return ONLY valid JSON (no markdown, no explanation) "
-        "with these keys: category, subcategory, color_primary, color_primary_hex, color_secondary, color_secondary_hex, pattern, formality, season, "
-        "material, fit, needs_clarification (bool), clarification_question (or null), ai_image_description. "
-        "If several pieces are visible, describe only the main one: the largest or most central. "
-        "ai_image_description is one sentence of at most 40 words from which someone could draw the piece without the "
-        "photo: exact type, neckline or collar, sleeves, closure, length and hem, size and direction of the pattern, any "
-        "print or logo with its colours and place, and hardware. Mention only what is visible, not the person or background. "
+        "You are a fashion AI that catalogues clothes. Find every separate piece of clothing or accessory that is clearly "
+        f"visible in this photo, the largest or most central first, at most {MAX_PIECES}. "
+        "If a person wears the clothes, always list at least the main top and bottom (or the dress), then an open outer "
+        "layer, shoes and accessories. A pair of shoes, a matching set of jewelry, or one piece shown from two sides is one "
+        "piece. Leave out what is mostly hidden, cut off or only in the background. Never list the same piece twice. "
+        'Return ONLY valid JSON (no markdown, no explanation): {"pieces": [...]}, where each piece has these keys: '
+        "box, category, subcategory, color_primary, color_primary_hex, color_secondary, color_secondary_hex, pattern, "
+        "formality, season, material, fit, ai_image_description. "
+        "box is [left, top, right, bottom] around the whole piece, as whole numbers from 0 to 1000 relative to the width and "
+        "height of the photo. "
+        "ai_image_description is at most 60 words from which someone could draw exactly this piece without the photo: exact "
+        "type, neckline or collar, sleeves, closure, length and hem; the pattern with its size, spacing, direction and "
+        "colours; any print, logo or text with its wording, colours, size and place; the look of the fabric (weave, knit, "
+        "shine, wash, fading) and the shade of each colour; pockets, seams and hardware. Mention only what is visible, not "
+        "the person or background. "
         "category must be one of: top, bottom, dress, outerwear, shoes, bag, watch, jewelry, belt, eyewear, headwear, "
         "scarf, accessory; put the specific type (e.g. t-shirt, jeans, saree, sneakers, ring) in subcategory. "
         f"color_primary and color_secondary must each be one of: {', '.join(TAG_COLORS)}; pick the closest name. "
@@ -108,12 +128,16 @@ def tag_clothing_item(image_bytes: bytes, content_type: str = "image/jpeg") -> d
                 {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
                 {"type": "text", "text": prompt},
             ]}],
-            max_completion_tokens=1024,
+            max_completion_tokens=2048,
             reasoning_effort="none",
             temperature=0.1,
             response_format={"type": "json_object"},
         )
-        return _clean_tags(_extract_json(resp.choices[0].message.content or ""))
+        found = _extract_json(resp.choices[0].message.content or "").get("pieces")
+        pieces = [{**_clean_tags(p), "box": _clean_box(p.get("box"))} for p in found or [] if isinstance(p, dict)]
+        if not pieces:
+            raise AIServiceError("No clothing found in the photo")
+        return pieces[:MAX_PIECES]
     except AIServiceError:
         raise
     except Exception as exc:

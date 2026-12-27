@@ -42,7 +42,7 @@ internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: 
             Text(email ?: "–", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1)
         }
         TextButton(onClick = { dialog = AccountDialog.PASSWORD }, contentPadding = PaddingValues(0.dp)) {
-            Text("Change password", fontSize = 13.sp, color = SColors.ProfileBrand)
+            Text("Change password", fontSize = 13.sp, color = SColors.BrandDark)
         }
     }
     FormCard {
@@ -103,9 +103,10 @@ private fun ChangePasswordDialog(state: AccountUiState, onConfirm: (String, Stri
             TextButton(
                 onClick = { onConfirm(current, new) },
                 enabled = !state.isBusy && current.isNotEmpty() && new.length >= MIN_PASSWORD,
+                colors = ButtonDefaults.textButtonColors(contentColor = SColors.BrandDark),
             ) { Text(if (state.isBusy) "Saving…" else "Change") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel", color = SColors.BrandDark) } },
     )
 }
 
@@ -129,7 +130,7 @@ private fun DeleteAccountDialog(state: AccountUiState, onConfirm: (String) -> Un
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text(if (state.isBusy) "Deleting…" else "Delete") }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !state.isBusy) { Text("Cancel", color = SColors.BrandDark) } },
     )
 }
 

@@ -30,7 +30,7 @@ class PictureTest {
         assertEquals("navy, relaxed fit, t-shirt. Crew neck.", tee.pictureText(hasPhoto = true))
         assertEquals("navy in color #1F2A44, relaxed fit, t-shirt. Crew neck.", tee.pictureText(hasPhoto = false))
         assertEquals("clothing item", piece(null).pictureText(true))
-        assertEquals(400, tee.copy(aiImageDescription = "x".repeat(900)).pictureText(true).length)
+        assertEquals(600, tee.copy(aiImageDescription = "x".repeat(900)).pictureText(true).length)
     }
 
     @Test

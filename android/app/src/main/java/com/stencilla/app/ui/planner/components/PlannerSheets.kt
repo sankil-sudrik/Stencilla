@@ -1,5 +1,6 @@
 package com.stencilla.app.ui.planner.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,7 @@ import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.components.RemoteImage
+import com.stencilla.app.ui.theme.heading
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -49,7 +51,7 @@ fun AddPlanSheet(
         containerColor = SColors.Surface,
     ) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-            Text(if (isTrip) "New trip" else "New plan", style = MaterialTheme.typography.titleMedium, color = SColors.G1)
+            Text(if (isTrip) "New trip" else "New plan", style = heading(24), color = SColors.G1)
             Spacer(Modifier.height(20.dp))
             OutlinedTextField(
                 value = title, onValueChange = { title = it.take(MAX_TITLE) },
@@ -98,9 +100,9 @@ fun AddPlanSheet(
                 TextButton({
                     time = "%02d:%02d".format(Locale.ROOT, picker.hour, picker.minute)
                     pickingTime = false
-                }) { Text("OK") }
+                }) { Text("OK", color = SColors.BrandDark) }
             },
-            dismissButton = { TextButton({ time = null; pickingTime = false }) { Text("No time") } },
+            dismissButton = { TextButton({ time = null; pickingTime = false }) { Text("No time", color = SColors.BrandDark) } },
             text = { TimePicker(picker) },
         )
     }
@@ -121,9 +123,10 @@ fun PlannerDatePicker(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss
                     picker.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                 },
                 enabled = picker.selectedDateMillis != null,
+                colors = ButtonDefaults.textButtonColors(contentColor = SColors.BrandDark),
             ) { Text("OK") }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = SColors.BrandDark) } },
     ) { DatePicker(picker) }
 }
 
@@ -139,7 +142,7 @@ fun UpcomingPlansSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SColors.Surface) {
         Text(
-            "Upcoming plans", style = MaterialTheme.typography.titleMedium, color = SColors.G1,
+            "Upcoming plans", style = heading(24), color = SColors.G1,
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
         )
         if (events.isEmpty()) {
@@ -182,7 +185,7 @@ private fun PlanRow(event: PlannerEventEntity, picture: File?, onOpen: () -> Uni
             IconButton({ showMenu = true }) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = "More for ${event.title}", tint = SColors.G3)
             }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, border = BorderStroke(1.dp, SColors.G6)) {
                 DropdownMenuItem(
                     text = { Text("Delete", color = SColors.Error) },
                     onClick = { showMenu = false; onDelete() },

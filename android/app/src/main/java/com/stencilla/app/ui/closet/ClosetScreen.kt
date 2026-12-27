@@ -54,7 +54,6 @@ fun ClosetScreen(
     viewModel: ClosetViewModel = hiltViewModel(),
     onAddItem: () -> Unit = {},
     onOpenItem: (String) -> Unit = {},
-    onNavigateToSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val restoring by viewModel.restoring.collectAsState()
@@ -80,7 +79,7 @@ fun ClosetScreen(
         ClosetHeader(
             query = state.searchQuery, onQueryChange = viewModel::onSearchQuery,
             filters = FILTERS, activeFilter = state.activeFilter, onFilter = viewModel::selectFilter,
-            onSettings = onNavigateToSettings, onAddItem = onAddItem,
+            onAddItem = onAddItem,
         )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (missingPhotos > 0 && !restoring && !photosDismissed) item {

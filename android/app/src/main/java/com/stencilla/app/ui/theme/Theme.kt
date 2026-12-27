@@ -1,10 +1,13 @@
 package com.stencilla.app.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 
 /** The Stencilla colours switch with [darkColors] themselves; the base scheme only fills the roles not set here. */
 private fun stencillaColors(dark: Boolean) = (if (dark) darkColorScheme() else lightColorScheme()).copy(
@@ -17,6 +20,8 @@ private fun stencillaColors(dark: Boolean) = (if (dark) darkColorScheme() else l
     secondaryContainer = StencillaLavender,
     onSecondaryContainer = StencillaLavenderDark,
     tertiary           = StencillaGold,
+    tertiaryContainer  = StencillaTerracottaLight,
+    onTertiaryContainer = StencillaTerracottaDark,
     background         = StencillaOffWhite,
     onBackground       = StencillaBlack,
     surface            = StencillaCardWhite,
@@ -28,10 +33,13 @@ private fun stencillaColors(dark: Boolean) = (if (dark) darkColorScheme() else l
     onError            = StencillaCardWhite,
     surfaceContainerLowest = StencillaCardWhite,
     surfaceContainerLow    = StencillaOffWhite,
-    surfaceContainer       = StencillaLightGray,
-    surfaceContainerHigh   = StencillaLightGray,
-    surfaceContainerHighest = StencillaLightGray,
+    surfaceContainer       = StencillaCardWhite,   // menus
+    surfaceContainerHigh   = StencillaCardWhite,   // dialogs and the date picker
+    surfaceContainerHighest = StencillaLavender,   // clock face, switch and slider tracks
 )
+
+private val square = RoundedCornerShape(3.dp)
+private val stencillaShapes = Shapes(square, square, square, square, square)
 
 @Composable
 fun StencillaTheme(
@@ -42,6 +50,7 @@ fun StencillaTheme(
     MaterialTheme(
         colorScheme = remember(darkTheme) { stencillaColors(darkTheme) },
         typography  = StencillaTypography,
+        shapes      = stencillaShapes,
         content     = content,
     )
 }

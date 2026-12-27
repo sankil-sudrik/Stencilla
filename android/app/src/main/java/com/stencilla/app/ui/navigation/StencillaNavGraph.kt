@@ -19,7 +19,6 @@ import com.stencilla.app.ui.onboarding.ProfileSetupScreen
 import com.stencilla.app.ui.planner.PlannerScreen
 import com.stencilla.app.ui.profile.ProfileDetailScreen
 import com.stencilla.app.ui.profile.ProfileScreen
-import com.stencilla.app.ui.settings.SettingsScreen
 import com.stencilla.app.ui.stylenotes.StyleNotesScreen
 import com.stencilla.app.ui.today.TodayScreen
 import com.stencilla.app.ui.verifier.OutfitVerifierScreen
@@ -59,19 +58,16 @@ fun StencillaNavGraph(navController: NavHostController) {
         composable(Routes.TODAY) {
             TodayScreen(
                 onNavigateToStyleNotes = { navController.navigate(Routes.STYLE_NOTES) },
-                onNavigateToVerifier  = { navController.navigate(Routes.VERIFIER) },
                 onNavigateToOutfit    = { navController.navigate(Routes.CREATE_OUTFIT) },
                 onNavigateToHistory   = { navController.navigate(Routes.HISTORY) },
-                onNavigateToSettings  = { navController.navigate(Routes.SETTINGS) },
             )
         }
 
         composable(Routes.CREATE_OUTFIT) {
             OutfitScreen(
-                onNavigate = navController::openTab,
-                onViewHistory = { navController.navigate(Routes.HISTORY) },
-                onViewPlanner = { navController.openTab(Routes.PLANNER) },
+                onBack = { navController.popBackStack() },
                 onOpenVerifier = { navController.navigate(Routes.VERIFIER) },
+                onOpenHistory = { navController.navigate(Routes.HISTORY) },
             )
         }
 
@@ -83,7 +79,6 @@ fun StencillaNavGraph(navController: NavHostController) {
             ClosetScreen(
                 onAddItem = { navController.navigate(Routes.ADD_ITEM) },
                 onOpenItem = { navController.navigate(Routes.item(it)) },
-                onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
 
@@ -93,7 +88,6 @@ fun StencillaNavGraph(navController: NavHostController) {
 
         composable(Routes.PROFILE) {
             ProfileScreen(
-                onNavigateToSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenSection = { navController.navigate(Routes.profileDetail(it)) },
                 onNavigateToCloset = { navController.openTab(Routes.CLOSET) },
             )
@@ -134,13 +128,6 @@ fun StencillaNavGraph(navController: NavHostController) {
         composable(Routes.STYLE_NOTES) {
             StyleNotesScreen(
                 onBack = { navController.popBackStack() },
-            )
-        }
-
-        composable(Routes.SETTINGS) {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenSection = { navController.navigate(Routes.profileDetail(it)) },
             )
         }
     }

@@ -1,13 +1,22 @@
 package com.stencilla.app.ui.profile
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import com.stencilla.app.BuildConfig
 import com.stencilla.app.ui.components.ExpandableRow
 import com.stencilla.app.ui.components.FormCard
 import com.stencilla.app.ui.components.Heading
 import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.components.InkButton
+
+private const val SUPPORT_MAIL = "stencilla.ai@gmail.com"
 
 private val QUESTIONS = listOf(
     "How are outfits chosen?" to
@@ -21,13 +30,20 @@ private val QUESTIONS = listOf(
     "Why can't I create another outfit picture today?" to
         "The number of pictures per day is limited for everyone together. It starts again the next day.",
     "Where are my photos?" to
-        "On this phone, with a copy in your account so they come back after a reinstall. They go to the AI only to recognise a piece or to draw an outfit picture. Settings, Privacy has the details.",
+        "Only on this phone, in the app and in its picture folder. Your account keeps the details, never the photos. Profile, Privacy lists when a photo goes to the AI.",
+    "Can one photo hold several clothes?" to
+        "Yes. The AI finds each piece, also on a person wearing them, and asks which ones to add. If a piece looks like one you already have, it asks about that too.",
+    "Why is a piece not on the mannequin yet?" to
+        "Pieces are drawn one after the other while the app is open. Until then you see the photo. When the pictures for today are used up, the rest follow the next day.",
+    "The mannequin picture looks wrong" to
+        "Open the piece in Closet and correct its details if needed, then tap Draw again.",
     "How do I delete my data?" to
         "Profile, Account, Delete account and all data. That removes everything on our server and on this phone.",
 )
 
 private val PHOTO_TIPS = listOf(
-    "One piece per photo, laid flat or on a hanger.",
+    "One piece laid flat or on a hanger gives the most exact result.",
+    "For several at once, lay them side by side or photograph the whole person.",
     "Daylight and a plain background give the truest colour.",
     "Show the whole piece, also the sleeves and the hem.",
     "Photograph shoes as a pair, from the side.",
@@ -47,7 +63,17 @@ internal fun HelpSection() {
     }
     FormCard {
         Heading("Still stuck?")
-        Text("Email us at support@stencilla.app.", fontSize = 13.sp, color = SColors.G2)
+        val context = LocalContext.current
+        Text("Write to $SUPPORT_MAIL and tell us what went wrong.", fontSize = 13.sp, color = SColors.G2)
+        InkButton(
+            "Send us an email",
+            onClick = {
+                val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_MAIL?subject=" + Uri.encode("Stencilla ${BuildConfig.VERSION_NAME}")))
+                runCatching { context.startActivity(mail) }
+                    .onFailure { Toast.makeText(context, "No mail app found. Write to $SUPPORT_MAIL", Toast.LENGTH_LONG).show() }
+            },
+            modifier = Modifier.fillMaxWidth(), outlined = true,
+        )
         Text("Version ${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = SColors.G3)
     }
 }

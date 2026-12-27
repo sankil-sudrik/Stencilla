@@ -72,7 +72,7 @@ fun Field(
         supportingText = error?.let { { Text(it, fontSize = 11.sp) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else if (number) KeyboardType.Number else KeyboardType.Text),
         shape = RoundedCornerShape(3.dp),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SColors.ProfileBrand, focusedLabelColor = SColors.ProfileBrand, unfocusedBorderColor = SColors.G6, cursorColor = SColors.ProfileBrand),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SColors.ProfileBrand, focusedLabelColor = SColors.BrandDark, unfocusedBorderColor = SColors.G6, cursorColor = SColors.ProfileBrand),
         modifier = Modifier.fillMaxWidth(),
     )
 }

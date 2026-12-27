@@ -69,7 +69,7 @@ internal fun ClothingItemEntity.pictureText(hasPhoto: Boolean): String {
         color(colorPrimary, colorPrimaryHex), color(colorSecondary, colorSecondaryHex)?.let { "with $it" },
         pattern, material, fit?.let { "$it fit" }, subcategory ?: category,
     ).filter { it.isNotBlank() }.joinToString(", ").replace('_', ' ')
-    return listOfNotNull(tags.ifEmpty { null }, aiImageDescription?.ifBlank { null }).joinToString(". ").take(400).ifEmpty { "clothing item" }
+    return listOfNotNull(tags.ifEmpty { null }, aiImageDescription?.ifBlank { null }).joinToString(". ").take(600).ifEmpty { "clothing item" }
 }
 
 @Singleton
@@ -103,7 +103,7 @@ class OutfitRepository @Inject constructor(
         outfits.map { outfit ->
             val picture = picture(outfit.id)
             val pieces = outfit.pieces(closet)
-            OutfitLook(outfit, listOfNotNull(picture) + pieces.map { File(it.localImagePath) }.filter { it.exists() }, picture, pieces)
+            OutfitLook(outfit, listOfNotNull(picture) + pieces.map { ImageFileUtil.piecePhoto(it.localImagePath) }.filter { it.exists() }, picture, pieces)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -123,10 +123,10 @@ class OutfitRepository @Inject constructor(
         val pieces = outfit.pieces(closet).mainPiecesFirst().take(MAX_PIECES)
         if (pieces.isEmpty()) error("The clothes in this outfit are no longer in your closet.")
 
-        val (withPhoto, withoutPhoto) = pieces.partition { File(it.localImagePath).exists() }
+        val (withPhoto, withoutPhoto) = pieces.partition { ImageFileUtil.piecePhoto(it.localImagePath).exists() }
         val shared = sharePhotos(withPhoto.size, MAX_PHOTOS)
         val photos = shared.map { group ->
-            val files = withPhoto.slice(group).map { File(it.localImagePath) }
+            val files = withPhoto.slice(group).map { ImageFileUtil.piecePhoto(it.localImagePath) }
             ImageFileUtil.jpegPart("images", ImageFileUtil.sideBySide(context, files, PHOTO_SIZE) ?: error("A clothing photo could not be opened."))
         }
         fun slot(piece: ClothingItemEntity, photo: Int?) =

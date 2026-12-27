@@ -38,7 +38,7 @@ fun ProfileSetupScreen(onComplete: () -> Unit, viewModel: ProfileViewModel = hil
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Five quick questions", fontFamily = HeadingFont, fontSize = 24.sp, color = SColors.G1, modifier = Modifier.weight(1f))
-            TextButton(onClick = onComplete) { Text("Skip", color = SColors.ProfileBrand) }
+            TextButton(onClick = onComplete) { Text("Skip", color = SColors.BrandDark) }
         }
         Text("Leave out any you like. You can change these and add more in Profile.", fontSize = 13.sp, color = SColors.G3)
         if (s.isLoading) {

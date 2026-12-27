@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.repository.MannequinRepository
 import com.stencilla.app.data.repository.WardrobeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
@@ -19,6 +20,7 @@ import javax.inject.Inject
 class ItemDetailViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val repository: WardrobeRepository,
+    private val mannequins: MannequinRepository,
 ) : ViewModel() {
 
     private val _item = MutableStateFlow<ClothingItemEntity?>(null)
@@ -35,11 +37,17 @@ class ItemDetailViewModel @Inject constructor(
         }
     }
 
-    fun otherPhoto(item: ClothingItemEntity) = repository.otherPhoto(item)
+    fun nextPhoto(item: ClothingItemEntity) = repository.nextPhoto(item)
 
     fun switchPhoto(item: ClothingItemEntity) {
-        val other = otherPhoto(item) ?: return
-        viewModelScope.launch { repository.setPhoto(item.id, other) }
+        val next = nextPhoto(item) ?: return
+        viewModelScope.launch { repository.setPhoto(item.id, next) }
+    }
+
+    val drawing = mannequins.state
+
+    fun drawAgain(item: ClothingItemEntity) {
+        viewModelScope.launch { withContext(NonCancellable) { mannequins.drawAgain(item) } }
     }
 
     /** Every change is saved at once, also when the user leaves right after making it. */

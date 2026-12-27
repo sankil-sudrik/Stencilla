@@ -3,6 +3,8 @@ package com.stencilla.app.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
@@ -21,10 +23,24 @@ object ImageFileUtil {
     /** Added to a photo's path for the piece cut out of it; an empty file means there is nothing to cut or the original is preferred. */
     const val CUT = ".cut.webp"
 
+    /** Added to a photo's path for the picture of the piece on the mannequin. */
+    const val WORN = ".worn.jpg"
+
     /** Longest side of a stored clothing photo in pixels: enough to read fabric and prints, about 80 to 250 KB. */
     const val STORED_SIZE = 1280
 
-    fun originalPath(path: String) = path.removeSuffix(CUT)
+    /** Pieces are cut from a larger version of the photo, so that a small piece stays sharp. */
+    private const val CROP_SOURCE = 2560
+
+    fun originalPath(path: String) = path.removeSuffix(CUT).removeSuffix(WORN)
+
+    /** The real piece behind a shown picture: what is shown, or for a mannequin picture the cut-out or the photo it was drawn from. */
+    fun piecePhoto(path: String): File {
+        if (!path.endsWith(WORN)) return File(path)
+        val photo = originalPath(path)
+        return File(photo + CUT).takeIf { it.length() > 0 } ?: File(photo)
+    }
+
     fun wardrobeDir(context: Context) = File(context.filesDir, "wardrobe")
     fun outfitPicture(context: Context, outfitId: String) = File(context.filesDir, "outfits/$outfitId.jpg")
 
@@ -36,11 +52,7 @@ object ImageFileUtil {
     suspend fun sideBySide(context: Context, files: List<File>, maxSize: Int): ByteArray? {
         val gap = maxSize / 40
         val width = (maxSize - gap * (files.size - 1)) / files.size
-        val bitmaps = files.map { file ->
-            val request = ImageRequest.Builder(context).data(file).size(width, maxSize).allowHardware(false)
-                .memoryCachePolicy(CachePolicy.DISABLED).build()
-            context.imageLoader.execute(request).drawable?.toBitmap() ?: return null
-        }
+        val bitmaps = files.map { decode(context, it, width, maxSize) ?: return null }
         val sheet = Bitmap.createBitmap(bitmaps.sumOf { it.width } + gap * (files.size - 1), bitmaps.maxOf { it.height }, Bitmap.Config.ARGB_8888)
         Canvas(sheet).apply {
             drawColor(0xFFDCDCDC.toInt())
@@ -48,6 +60,39 @@ object ImageFileUtil {
             bitmaps.forEach { drawBitmap(it, left.toFloat(), (sheet.height - it.height) / 2f, null); left += it.width + gap }
         }
         return ByteArrayOutputStream().also { sheet.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    }
+
+    /** A part of a photo as a JPEG of at most [maxSize] pixels. [box] as in [cropEdges]. Null when the file is not a readable picture. */
+    suspend fun crop(context: Context, file: File, box: List<Int>, maxSize: Int): ByteArray? {
+        val photo = decode(context, file, CROP_SOURCE, CROP_SOURCE) ?: return null
+        val (left, top, right, bottom) = cropEdges(box, photo.width, photo.height)
+        val scale = minOf(1f, maxSize.toFloat() / maxOf(right - left, bottom - top))
+        val part = Bitmap.createBitmap(((right - left) * scale).toInt().coerceAtLeast(1), ((bottom - top) * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        Canvas(part).apply {
+            drawColor(0xFFDCDCDC.toInt())
+            drawBitmap(photo, Rect(left, top, right, bottom), Rect(0, 0, part.width, part.height), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        return ByteArrayOutputStream().also { part.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+    }
+
+    /** Left, top, right and bottom in pixels for a [box] in thousandths of the photo, with a small margin: the AI's edges are a little rough. */
+    fun cropEdges(box: List<Int>, width: Int, height: Int): List<Int> {
+        val (left, top, right, bottom) = box
+        val marginX = (right - left) / 20
+        val marginY = (bottom - top) / 20
+        return listOf(
+            (left - marginX).coerceAtLeast(0) * width / 1000,
+            (top - marginY).coerceAtLeast(0) * height / 1000,
+            (right + marginX).coerceAtMost(1000) * width / 1000,
+            (bottom + marginY).coerceAtMost(1000) * height / 1000,
+        )
+    }
+
+    /** Coil turns the photo upright. */
+    private suspend fun decode(context: Context, file: File, width: Int, height: Int): Bitmap? {
+        val request = ImageRequest.Builder(context).data(file).size(width, height).allowHardware(false)
+            .memoryCachePolicy(CachePolicy.DISABLED).build()
+        return context.imageLoader.execute(request).drawable?.toBitmap()
     }
 
     fun createCaptureUri(context: Context): Uri {
@@ -59,15 +104,6 @@ object ImageFileUtil {
     fun copyToCache(context: Context, uri: Uri): File {
         val cacheDir = File(context.cacheDir, "camera_captures").also { it.mkdirs() }
         val dest = File(cacheDir, "${UUID.randomUUID()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(dest).use { output -> input.copyTo(output) }
-        } ?: error("Cannot open URI: $uri")
-        return dest
-    }
-
-    fun copyToInternalStorage(context: Context, uri: Uri): File {
-        val dir = wardrobeDir(context).also { it.mkdirs() }
-        val dest = File(dir, "${UUID.randomUUID()}.jpg")
         context.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(dest).use { output -> input.copyTo(output) }
         } ?: error("Cannot open URI: $uri")

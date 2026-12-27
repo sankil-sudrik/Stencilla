@@ -1,6 +1,7 @@
 package com.stencilla.app.ui.profile.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,18 +11,22 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.ui.components.mainShade
+import com.stencilla.app.ui.components.needsOutline
 import com.stencilla.app.ui.components.pinkedEdge
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SSpace
 import com.stencilla.app.ui.profile.colorShares
 import com.stencilla.app.ui.theme.BodyText
 
+private val Strip = pinkedEdge(12.dp, 10.dp)
+
 /** The closet as one strip of cloth, each colour as wide as it is worn, and a line that says so. */
 @Composable
 fun ColorBar(items: List<ClothingItemEntity>) {
     val shares = colorShares(items)
     val lead = shares.firstOrNull()
-    Row(Modifier.fillMaxWidth().height(150.dp).clip(pinkedEdge(12.dp, 10.dp)).background(SColors.G7).clearAndSetSemantics {}) {
+    val outline = if (shares.any { it.piece.mainShade.needsOutline() }) Modifier.border(1.dp, SColors.G5, Strip) else Modifier
+    Row(Modifier.fillMaxWidth().height(150.dp).clip(Strip).background(SColors.G7).then(outline).clearAndSetSemantics {}) {
         shares.forEach { Box(Modifier.weight(it.weight.toFloat()).fillMaxHeight().background(it.piece.mainShade ?: SColors.G5)) }
     }
     Text(

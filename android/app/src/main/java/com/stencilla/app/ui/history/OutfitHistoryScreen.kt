@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +17,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.stencilla.app.data.repository.OutfitLook
 import com.stencilla.app.data.repository.OutfitRepository
+import com.stencilla.app.ui.components.SubPageHeader
 import com.stencilla.app.ui.designsystem.components.RemoteImage
 import com.stencilla.app.ui.designsystem.SColors
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,31 +32,20 @@ class OutfitHistoryViewModel @Inject constructor(repo: OutfitRepository) : ViewM
     val looks: Flow<List<OutfitLook>> = repo.observeLooks()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OutfitHistoryScreen(onBack: () -> Unit, viewModel: OutfitHistoryViewModel = hiltViewModel()) {
     val looks by viewModel.looks.collectAsState(initial = emptyList())
     val fmt = remember { SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()) }
-    Scaffold(
-        containerColor = SColors.BgPage,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SColors.PlannerBg),
-                title = { Text("Outfit ideas") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-                },
-            )
-        },
-    ) { pad ->
+    Column(Modifier.fillMaxSize().background(SColors.BgPage).statusBarsPadding()) {
+        SubPageHeader("Outfit ideas", onBack)
         if (looks.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("No outfits yet. Generate one from Today.", color = SColors.G3)
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(18.dp),
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(looks, key = { it.outfit.id }) { (o, images) ->
@@ -73,7 +61,7 @@ fun OutfitHistoryScreen(onBack: () -> Unit, viewModel: OutfitHistoryViewModel = 
                             modifier = Modifier.size(64.dp, 84.dp),
                         )
                         Column {
-                            Text(o.occasion.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold)
+                            Text(o.occasion.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, color = SColors.G1)
                             Text(fmt.format(Date(o.createdAt)), fontSize = 11.sp, color = SColors.G4)
                             o.reasoning?.let { Text(it, fontSize = 12.sp, color = SColors.G2, maxLines = 3) }
                         }

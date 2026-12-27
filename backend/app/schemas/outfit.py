@@ -67,7 +67,7 @@ class OutfitResponse(BaseModel):
 
 class PictureSlot(BaseModel):
     slot: str = Field(min_length=1, max_length=20)
-    description: str = Field(min_length=1, max_length=400)
+    description: str = Field(min_length=1, max_length=700)
     photo: int | None = Field(default=None, ge=0)
 
 
@@ -86,6 +86,14 @@ class ClothingTagResponse(BaseModel):
     needs_clarification: bool = False
     clarification_question: str | None = None
     ai_image_description: str | None = None
+
+
+class FoundPiece(ClothingTagResponse):
+    box: list[int] | None = None  # [left, top, right, bottom], 0-1000; None when the whole photo shows the piece
+
+
+class FoundPieces(BaseModel):
+    pieces: list[FoundPiece]
 
 
 class OutfitVerificationResponse(BaseModel):

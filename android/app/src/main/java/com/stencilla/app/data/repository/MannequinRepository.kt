@@ -1,0 +1,125 @@
+package com.stencilla.app.data.repository
+
+import android.content.Context
+import android.util.Log
+import com.stencilla.app.data.local.db.ClothingItemDao
+import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.remote.ApiService
+import com.stencilla.app.data.remote.dto.PictureSlotDto
+import com.stencilla.app.util.ImageFileUtil
+import com.stencilla.app.util.ImageFileUtil.CUT
+import com.stencilla.app.util.ImageFileUtil.WORN
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
+import java.io.File
+import java.net.ConnectException
+import java.net.UnknownHostException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Shows every piece in the closet on the mannequin: draws one picture after the other and keeps them on the phone. */
+@Singleton
+class MannequinRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val api: ApiService,
+    private val dao: ClothingItemDao,
+    private val photos: PhotoFolder,
+) {
+    /** [usedUp]: no free pictures left for now. [failures]: how often a piece did not work since the app was opened. [redraws] tells the item page that a picture was removed. */
+    data class State(val usedUp: Boolean = false, val failures: Map<String, Int> = emptyMap(), val redraws: Int = 0)
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state
+
+    /** Runs as long as the app is open. */
+    suspend fun drawAll() = withContext(Dispatchers.IO) {
+        dao.observeAll().conflate().collect {
+            while (true) {
+                val waiting = dao.getAll().filter(::needsPicture)
+                if (waiting.isEmpty()) break
+                // A new piece is cut out first: without the background it is drawn more exactly.
+                val item = waiting.find { File(ImageFileUtil.originalPath(it.localImagePath) + CUT).exists() || System.currentTimeMillis() - it.createdAt > CUT_TIME }
+                if (item == null) {
+                    delay(5_000)
+                    continue
+                }
+                photos.sync()   // the picture may still be in the photo folder after a reinstall
+                if (needsPicture(item)) delay(draw(item))
+            }
+        }
+    }
+
+    private fun needsPicture(item: ClothingItemEntity): Boolean {
+        val photo = ImageFileUtil.originalPath(item.localImagePath)
+        return !File(photo + WORN).exists() && File(photo).exists() && (_state.value.failures[item.id] ?: 0) < MAX_FAILURES
+    }
+
+    /** Returns how long to wait before the next one. */
+    private suspend fun draw(item: ClothingItemEntity): Long = try {
+        withContext(NonCancellable) { drawPicture(item) }   // it counts against the free allowance, so it is not thrown away
+        _state.update { it.copy(usedUp = false) }
+        0
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        Log.w("Mannequin", "Could not draw a piece", error)
+        val code = (error as? HttpException)?.code()
+        when {
+            code == 429 || code == 503 -> {
+                _state.update { it.copy(usedUp = true) }
+                3_600_000
+            }
+            code == 401 || code == 403 || error is UnknownHostException || error is ConnectException -> 60_000
+            else -> {
+                _state.update { it.copy(failures = it.failures + (item.id to (it.failures[item.id] ?: 0) + 1)) }
+                15_000
+            }
+        }
+    }
+
+    private suspend fun drawPicture(item: ClothingItemEntity) {
+        val piece = ImageFileUtil.piecePhoto(item.localImagePath)
+        val images = listOf(ImageFileUtil.smallJpeg(context, piece, PHOTO_SIZE), ImageFileUtil.crop(context, piece, closeUp(item.category), PHOTO_SIZE))
+            .map { ImageFileUtil.jpegPart("images", it ?: error("A clothing photo could not be opened.")) }
+        val slot = PictureSlotDto(item.category?.take(20)?.ifBlank { null } ?: "accessory", item.pictureText(hasPhoto = true), 0)
+        val bytes = api.createOutfitPicture(Json.encodeToString(listOf(slot)).toRequestBody("text/plain".toMediaType()), images).use { it.bytes() }
+
+        val worn = File(ImageFileUtil.originalPath(item.localImagePath) + WORN)
+        val partial = File(worn.path + ".part")
+        partial.writeBytes(bytes)
+        check(partial.renameTo(worn)) { "Could not save the picture." }
+        if (dao.getById(item.id) == null) worn.delete() else dao.setPhoto(item.id, worn.path)
+    }
+
+    /** Where the fabric shows best, in thousandths of the picture. */
+    private fun closeUp(category: String?) = when (category) {
+        "bottom" -> listOf(120, 200, 500, 550)   // one leg, not the gap between them
+        "shoes", "bag", "accessory" -> listOf(275, 300, 725, 700)
+        else -> listOf(275, 220, 725, 620)
+    }
+
+    suspend fun drawAgain(item: ClothingItemEntity) {
+        val shown = dao.getById(item.id)?.localImagePath ?: return
+        photos.deleteCopies(setOf("worn-${item.id}"), File(ImageFileUtil.originalPath(shown) + WORN))
+        _state.update { it.copy(failures = it.failures - item.id, redraws = it.redraws + 1) }
+        dao.setPhoto(item.id, ImageFileUtil.piecePhoto(shown).path)   // also wakes drawAll()
+    }
+
+    companion object {
+        const val MAX_FAILURES = 3
+        private const val CUT_TIME = 120_000L
+        private const val PHOTO_SIZE = 500   // the picture model only accepts photos smaller than 512x512
+    }
+}

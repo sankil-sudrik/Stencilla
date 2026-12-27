@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,7 +35,7 @@ import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.StencillaIcons
 import com.stencilla.app.ui.theme.heading
 
-/** Title with search, settings and the add button; below it the search field, once opened, and the filters. */
+/** Title with search and the add button; below it the search field, once opened, and the filters. */
 @Composable
 fun ClosetHeader(
     query: String,
@@ -44,7 +43,6 @@ fun ClosetHeader(
     filters: List<String>,
     activeFilter: String,
     onFilter: (String) -> Unit,
-    onSettings: () -> Unit,
     onAddItem: () -> Unit,
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -52,7 +50,6 @@ fun ClosetHeader(
         Row(Modifier.fillMaxWidth().padding(start = SSpace.ScreenH, end = SSpace.ScreenH, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Closet", style = heading(36), color = SColors.G1, modifier = Modifier.weight(1f).semantics { heading() })
             InkIconButton(StencillaIcons.Search, "Search your closet", { searching = true })
-            InkIconButton(Icons.Outlined.Settings, "Settings", onSettings)
             InkIconButton(StencillaIcons.Plus, "Add clothes", onAddItem, Modifier.padding(start = 8.dp), filled = true)
         }
         if (searching || query.isNotEmpty()) SearchField(query, onQueryChange, onClose = { onQueryChange(""); searching = false })

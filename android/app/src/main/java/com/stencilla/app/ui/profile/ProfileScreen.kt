@@ -29,14 +29,12 @@ import com.stencilla.app.ui.theme.heading
 /** Where each Profile control leads. */
 data class ProfileNavigation(
     val onOpenSection: (String) -> Unit = {},
-    val toSettings: () -> Unit = {},
     val toCloset: () -> Unit = {},
 )
 
 /** Stateful entry point: loads the profile and refreshes it whenever the tab resumes. */
 @Composable
 fun ProfileScreen(
-    onNavigateToSettings: () -> Unit = {},
     onOpenSection: (String) -> Unit = {},
     onNavigateToCloset: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel(),
@@ -53,7 +51,7 @@ fun ProfileScreen(
 
     ProfileContent(
         state = state,
-        nav = ProfileNavigation(onOpenSection, onNavigateToSettings, onNavigateToCloset),
+        nav = ProfileNavigation(onOpenSection, onNavigateToCloset),
     )
 }
 
@@ -69,8 +67,9 @@ fun ProfileContent(state: ProfileUiState, nav: ProfileNavigation, modifier: Modi
     )
     val settings = listOf(
         ProfileRowItem("Account", "Password, sign out, delete") { nav.onOpenSection(ProfileSections.ACCOUNT) },
-        ProfileRowItem("Appearance", when (state.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Same as the phone" }, nav.toSettings),
-        ProfileRowItem("Privacy", "What is kept, and where", nav.toSettings),
+        ProfileRowItem("Appearance", when (state.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Same as the phone" }) { nav.onOpenSection(ProfileSections.APPEARANCE) },
+        ProfileRowItem("Privacy", "Who sees your photos") { nav.onOpenSection(ProfileSections.PRIVACY) },
+        ProfileRowItem("Data & storage", "What is kept, and where") { nav.onOpenSection(ProfileSections.DATA) },
         ProfileRowItem("Help & Support", "Photo tips, contact") { nav.onOpenSection(ProfileSections.HELP) },
     )
     val name = profile.fullName?.takeIf { it.isNotBlank() } ?: profile.email?.substringBefore("@") ?: "Your profile"
@@ -106,7 +105,7 @@ fun ProfileContent(state: ProfileUiState, nav: ProfileNavigation, modifier: Modi
             )
         }
         item { ProfileRows(preferences, Modifier.padding(bottom = 24.dp)) }
-        item { WardrobeInsights(state.items, onViewAll = nav.toCloset) }
+        item { WardrobeInsights(state.items) }
         state.suggestion?.takeIf { state.items.isNotEmpty() }?.let {
             item { AiSuggestionCard(it, onClick = nav.toCloset, Modifier.padding(top = 24.dp)) }
         }

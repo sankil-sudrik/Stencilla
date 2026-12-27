@@ -28,6 +28,9 @@ object ProfileSections {
     const val STYLE = "style"
     const val OCCASIONS = "occasions"
     const val COLORS = "colors"
+    const val APPEARANCE = "appearance"
+    const val PRIVACY = "privacy"
+    const val DATA = "data"
     const val ACCOUNT = "account"
     const val HELP = "help"
 }
@@ -45,14 +48,17 @@ fun ProfileDetailScreen(
     val title = when (section) {
         ProfileSections.EDIT -> "Edit profile"
         ProfileSections.BODY -> "Body & Fit"
-        ProfileSections.STYLE -> "Style Preferences"
+        ProfileSections.STYLE -> "Style"
         ProfileSections.OCCASIONS -> "Occasions"
-        ProfileSections.COLORS -> "Color Preferences"
+        ProfileSections.COLORS -> "Colours"
+        ProfileSections.APPEARANCE -> "Appearance"
+        ProfileSections.PRIVACY -> "Privacy"
+        ProfileSections.DATA -> "Data & storage"
         ProfileSections.ACCOUNT -> "Account"
         else -> "Help & Support"
     }
-    // These two have nothing to load or save, so they also work without a connection.
-    val isForm = section != ProfileSections.HELP && section != ProfileSections.ACCOUNT
+    // The others have nothing to load or save, so they also work without a connection.
+    val isForm = section in listOf(ProfileSections.EDIT, ProfileSections.BODY, ProfileSections.STYLE, ProfileSections.OCCASIONS, ProfileSections.COLORS)
 
     Column(Modifier.fillMaxSize().background(SColors.ProfileBg).statusBarsPadding()) {
         SubPageHeader(title, onBack)
@@ -75,6 +81,9 @@ fun ProfileDetailScreen(
                     val closet by viewModel.closet.collectAsState()
                     ColorsSection(s.profile, closet, viewModel::edit)
                 }
+                ProfileSections.APPEARANCE -> AppearanceSection()
+                ProfileSections.PRIVACY -> PrivacySection()
+                ProfileSections.DATA -> DataSection()
                 ProfileSections.ACCOUNT -> AccountSection(s.profile.email, onLoggedOut)
                 else -> HelpSection()
             }
@@ -192,7 +201,7 @@ private fun ColorsSection(p: ProfileDto, closet: List<ClothingItemEntity>, edit:
             }
         }
         TextButton(onClick = { edit { copy(preferredColors = owned.take(5).joinToString(", ") { it.first!! }) } }) {
-            Text(if (owned.size > 5) "Use the top five as colours I like" else "Use these as colours I like", color = SColors.ProfileBrand, fontSize = 13.sp)
+            Text(if (owned.size > 5) "Use the top five as colours I like" else "Use these as colours I like", color = SColors.BrandDark, fontSize = 13.sp)
         }
     }
     FormCard {

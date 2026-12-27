@@ -4,21 +4,21 @@ from app.api.deps import get_current_user
 from app.api.routes.verifier import SIGS
 from app.models.user import User
 from app.schemas.outfit import (
-    ClothingTagResponse, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse, AiSuggestionRequest,
+    ClothingTagResponse, FoundPieces, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse, AiSuggestionRequest,
 )
-from app.services.groq_service import AIServiceError, generate_ai_wardrobe_suggestion, tag_clothing_item, twice
+from app.services.groq_service import AIServiceError, find_pieces, generate_ai_wardrobe_suggestion, twice
 from app.services.wardrobe_analytics import compute_analytics, search_items, filter_items
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 
 
-@router.post("/tag", response_model=ClothingTagResponse)
-async def tag_item(
+@router.post("/pieces", response_model=FoundPieces)
+async def tag_pieces(
     image: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
 ):
-    """AI tagging. This does not store the photo; the closet backup does."""
+    """The tags of every piece in the photo and where it is. The photo is not stored."""
     image_bytes = await image.read(MAX_IMAGE_BYTES + 1)
     if len(image_bytes) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
@@ -29,10 +29,16 @@ async def tag_item(
     if not content_type:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
     try:
-        return await run_in_threadpool(twice, "Clothing recognition", lambda: ClothingTagResponse(
-            **tag_clothing_item(image_bytes, content_type=content_type)))
+        return await run_in_threadpool(twice, "Clothing recognition", lambda: FoundPieces(
+            pieces=find_pieces(image_bytes, content_type=content_type)))
     except AIServiceError as exc:
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
+
+
+@router.post("/tag", response_model=ClothingTagResponse)
+async def tag_item(found: FoundPieces = Depends(tag_pieces)):
+    """Only the main piece, for app versions up to 6."""
+    return found.pieces[0]
 
 
 @router.post("/analytics", response_model=WardrobeAnalyticsResponse)

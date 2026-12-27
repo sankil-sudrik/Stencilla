@@ -19,4 +19,9 @@ data class ClothingTagResponse(
     @SerialName("needs_clarification") val needsClarification: Boolean = false,
     @SerialName("clarification_question") val clarificationQuestion: String? = null,
     @SerialName("ai_image_description") val aiImageDescription: String? = null,
+    /** Left, top, right and bottom of the piece in thousandths of the photo. */
+    val box: List<Int>? = null,
 )
+
+@Serializable
+data class FoundPiecesResponse(val pieces: List<ClothingTagResponse>)

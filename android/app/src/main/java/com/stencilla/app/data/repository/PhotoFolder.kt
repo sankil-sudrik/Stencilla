@@ -95,15 +95,17 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
                 if (error is CancellationException) throw error
                 Log.w(TAG, "Could not finish reading the folder", error)
             }
-            old.size
+            old.keys.count { !it.startsWith("worn-") }
         }
     }
 
     suspend fun keys(): Set<String> = photos().keys
 
-    /** Call it after the records are gone from the database, or the next [sync] makes the copies again. */
-    suspend fun deleteCopies(keys: Set<String>) = withContext(Dispatchers.IO) {
+    /** Call it after the records are gone from the database, or the next [sync] makes the copies again. For a piece that
+     * stays, its [file] goes in the same step, or [sync] brings one back from the other. */
+    suspend fun deleteCopies(keys: Set<String>, file: File? = null) = withContext(Dispatchers.IO) {
         lock.withLock {
+            file?.delete()
             if (SUPPORTED) try {
                 copies().filterKeys { it in keys }.values.forEach { resolver.delete(it, null, null) }
             } catch (error: Exception) {
@@ -112,9 +114,12 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
         }
     }
 
-    private suspend fun photos(): Map<String, Photo> =
-        db.clothingItemDao().getAll().associate { "item-${it.id}" to Photo(File(ImageFileUtil.originalPath(it.localImagePath)), it) } +
-            db.outfitDao().getAll().associate { "outfit-${it.id}" to Photo(ImageFileUtil.outfitPicture(context, it.id)) }
+    private suspend fun photos(): Map<String, Photo> {
+        val items = db.clothingItemDao().getAll()
+        return items.associate { "item-${it.id}" to Photo(File(ImageFileUtil.originalPath(it.localImagePath)), it) } +
+            db.outfitDao().getAll().associate { "outfit-${it.id}" to Photo(ImageFileUtil.outfitPicture(context, it.id)) } +
+            items.associate { "worn-${it.id}" to Photo(File(ImageFileUtil.originalPath(it.localImagePath) + ImageFileUtil.WORN), it) }
+    }
 
     private fun copies(): Map<String, Uri> = buildMap {
         resolver.query(Media.EXTERNAL_CONTENT_URI, arrayOf(Media._ID, Media.DISPLAY_NAME), "${Media.RELATIVE_PATH} = ?", arrayOf("$FOLDER/"), null)
@@ -149,7 +154,10 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
         checkNotNull(resolver.openInputStream(copy)).use { input -> partial.outputStream().use { input.copyTo(it) } }
         check(partial.renameTo(photo.file)) { "Could not store a photo" }
         // also tells the screens to look again
-        photo.item?.let { db.clothingItemDao().setPhoto(it.id, if (File(it.localImagePath).exists()) it.localImagePath else photo.file.path) }
+        photo.item?.let { db.clothingItemDao().getById(it.id) }?.let { item ->
+            val keepsShown = !photo.file.path.endsWith(ImageFileUtil.WORN) && File(item.localImagePath).exists()
+            db.clothingItemDao().setPhoto(item.id, if (keepsShown) item.localImagePath else photo.file.path)
+        }
     }
 
     companion object {

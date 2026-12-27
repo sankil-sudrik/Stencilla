@@ -4,13 +4,11 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -21,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.data.local.db.lookName
 import com.stencilla.app.data.repository.lookFor
-import com.stencilla.app.ui.components.OutfitPicture
+import com.stencilla.app.ui.components.LookDialog
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.SSpace
@@ -130,18 +128,10 @@ fun PlannerScreen(
     }
     val openDay = dayLook(selected)
     if (showLook && openDay.hasLook) {
-        AlertDialog(
-            onDismissRequest = { showLook = false },
-            title = { Text(openDay.plan ?: openDay.look ?: "Your look") },
-            text = {
-                OutfitPicture(
-                    openDay.picture, openDay.pieces, "Picture of the full outfit",
-                    Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(SShapes.Card), inset = 12.dp, back = SColors.PlannerPhotoBg,
-                )
-            },
-            confirmButton = { TextButton({ showLook = false }) { Text("Close") } },
-            dismissButton = eventOn(selected)?.let { event ->
-                { TextButton({ showLook = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose other clothes") } }
+        LookDialog(
+            openDay.plan ?: openDay.look ?: "Your look", openDay.picture, openDay.pieces, onDismiss = { showLook = false },
+            otherButton = eventOn(selected)?.let { event ->
+                { TextButton({ showLook = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose other clothes", color = SColors.BrandDark) } }
             },
         )
     }
@@ -193,7 +183,6 @@ fun PlannerContent(
         item {
             ActionStrip(
                 listOf(
-                    StripAction("Add a plan", StencillaIcons.Plus, onClick = onAddPlan),
                     StripAction("All plans", StencillaIcons.Notepad, if (planCount == 0) "None yet" else "$planCount coming up", onViewAllPlans),
                     StripAction("Pick a date", StencillaIcons.Calendar, onClick = onPickDate),
                 ),

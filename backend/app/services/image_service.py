@@ -24,8 +24,41 @@ Slot = tuple[str, str, int | None]  # name, description, index of the photo that
 _ORDINALS = ("first", "second", "third", "fourth")
 
 
-def build_prompt(slots: list[Slot]) -> str:
+# What the picture of a single piece shows of the mannequin
+_FRAMES = {
+    "top": "from the neck to the thighs, arms relaxed at the sides",
+    "outerwear": "from the neck to the knees, arms relaxed at the sides",
+    "bottom": "from the waist to the feet",
+    "dress": "whole body from head to feet",
+    "shoes": "only the lower legs and feet, turned slightly to the side",
+    "bag": "from the shoulders to the knees, the bag carried the usual way",
+    "watch": "close view of one wrist and hand",
+    "belt": "close view from the waist to the thighs",
+    "eyewear": "close view of the head",
+    "headwear": "close view of the head and shoulders",
+    "scarf": "head and upper body",
+}
+
+
+def _piece_prompt(slot: str, description: str, photos: int) -> str:
+    frame = _FRAMES.get(slot, "close view of the part of the body where it is worn")
+    source = "in the reference image" if photos == 1 else (
+        "in the first reference image; the second reference image is a close-up of its fabric")
+    copy = (f"Reproduce it exactly as {source}: same colour, pattern, print and its place, fabric texture, cut, length and "
+            "details. Take only this piece from the reference images. ") if photos else ""
+    return (
+        f"Studio catalogue photo of a plain, faceless, light grey mannequin wearing exactly one piece, front view, {frame}, "
+        "soft even daylight, plain warm off-white background.\n"
+        f"The piece ({slot}): {description}\n"
+        f"{copy}The whole piece is in the frame, sharp and well lit, and fills most of it; the rest of the mannequin is bare "
+        "light grey."
+    )
+
+
+def build_prompt(slots: list[Slot], photos: int = 0) -> str:
     """FLUX.2 has no negative prompts and tends to draw what is named, so this only says what should be there."""
+    if len(slots) == 1:
+        return _piece_prompt(slots[0][0], slots[0][1], photos)
     shared = Counter(photo for _, _, photo in slots)
     seen: Counter = Counter()
     lines = []
@@ -39,7 +72,7 @@ def build_prompt(slots: list[Slot]) -> str:
     return (
         "Full-length studio fashion photo of a plain, faceless, light grey mannequin wearing one complete outfit, "
         "front view, whole body from head to feet in frame, soft even daylight, plain warm off-white background.\n"
-        f"The outfit consists of exactly {len(slots)} piece{'s' if len(slots) > 1 else ''}:\n" + "\n".join(lines) + "\n"
+        f"The outfit consists of exactly {len(slots)} pieces:\n" + "\n".join(lines) + "\n"
         "Reproduce every referenced piece exactly as in its reference image: same colour, pattern, print, fabric, cut, length "
         "and details. Take only the clothing from the reference images. Each piece is worn the usual way and clearly visible; "
         "the rest of the mannequin is bare light grey."
@@ -53,7 +86,7 @@ def generate_picture(slots: list[Slot], photos: list[tuple[bytes, str]]) -> byte
 
     # Every field goes in `files` because the model only accepts multipart, even without photos.
     # Anything up to one megapixel costs the same, so use most of it in a portrait shape.
-    form: list = [("prompt", (None, build_prompt(slots))), ("width", (None, "768")), ("height", (None, "1024"))]
+    form: list = [("prompt", (None, build_prompt(slots, len(photos)))), ("width", (None, "768")), ("height", (None, "1024"))]
     form += [(f"input_image_{n}", (f"{n}", data, content_type)) for n, (data, content_type) in enumerate(photos)]
     url = f"https://api.cloudflare.com/client/v4/accounts/{settings.CLOUDFLARE_ACCOUNT_ID}/ai/run/{settings.CLOUDFLARE_IMAGE_MODEL}"
     try:

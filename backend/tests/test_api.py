@@ -92,6 +92,45 @@ def test_clothing_tags_are_matched_to_the_app_choices():
     assert (one_colour["color_primary"], one_colour["color_secondary"], one_colour["color_secondary_hex"]) == ("turquoise", None, None)
 
 
+def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
+    reply = {"pieces": [
+        {"category": "Top", "subcategory": "polo", "color_primary": "Navy blue", "box": [120, 80.4, 860, 520]},
+        {"category": "bottom", "color_primary": "grey", "box": [200, 500, 210, 990]},  # too narrow to cut out
+        {"category": "shoes", "box": [0, 0, 1500, 900]}, "not a piece",
+    ]}
+
+    def answer(**_):
+        message = types.SimpleNamespace(content=json.dumps(reply))
+        return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
+
+    completions = types.SimpleNamespace(completions=types.SimpleNamespace(create=answer))
+    monkeypatch.setattr(groq_service, "_groq", lambda: types.SimpleNamespace(chat=completions))
+    photo = {"image": ("a.jpg", JPEG, "image/jpeg")}
+    pieces = client.post("/wardrobe/pieces", files=photo, headers=auth).json()["pieces"]
+    assert [(p["category"], p["box"]) for p in pieces] == [("top", [120, 80, 860, 520]), ("bottom", None), ("shoes", None)]
+    main = client.post("/wardrobe/tag", files=photo, headers=auth).json()  # what app versions up to 6 ask
+    assert (main["subcategory"], main["color_primary"]) == ("polo", "navy") and "box" not in main
+    reply["pieces"] = []
+    assert client.post("/wardrobe/pieces", files=photo, headers=auth).status_code == 502
+    assert client.post("/wardrobe/pieces", files=photo).status_code == 403
+
+
+def test_one_piece_is_drawn_alone_on_the_mannequin(client, auth, monkeypatch):
+    drawn = {}
+
+    def draw(slots, photos):
+        drawn.update(prompt=image_service.build_prompt(slots, len(photos)), photos=len(photos))
+        return JPEG
+
+    monkeypatch.setattr(outfits, "generate_picture", draw)
+    photo = ("images", ("a.jpg", JPEG, "image/jpeg"))
+    for photo_index in (0, None):
+        one = {"slots": json.dumps([{"slot": "bottom", "description": "blue jeans", "photo": photo_index}])}
+        assert client.post("/outfits/image", data=one, files=[photo, photo], headers=auth).status_code == 200
+    assert drawn["photos"] == 2 and "from the waist to the feet" in drawn["prompt"] and "close-up of its fabric" in drawn["prompt"]
+    assert client.post("/outfits/image", data=one, files=[photo] * 3, headers=auth).status_code == 400
+
+
 def test_every_profile_column_is_added_to_an_existing_database(client):
     # Databases created before a column existed only get it through _ensure_columns().
     with engine.begin() as conn:
@@ -129,7 +168,7 @@ def test_malformed_model_reply_is_a_502(client, auth, monkeypatch):
     monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"id": "a"}]})
     r = client.post("/outfits/suggest", json={"occasion": "work", "wardrobe_items": [SHIRT]}, headers=auth)
     assert r.status_code == 502
-    monkeypatch.setattr(wardrobe, "tag_clothing_item", lambda *_, **__: {"category": ["top"]})
+    monkeypatch.setattr(wardrobe, "find_pieces", lambda *_, **__: [{"category": ["top"]}])
     r = client.post("/wardrobe/tag", files={"image": ("a.jpg", b"\xff\xd8\xff", "image/jpeg")}, headers=auth)
     assert r.status_code == 502
 

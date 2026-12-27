@@ -102,18 +102,19 @@ async def outfit_picture(
     images: list[UploadFile] = File(default=[]),
     current_user: User = Depends(get_current_user),
 ):
-    """One picture of the whole outfit. `slots` is a JSON list of {slot, description, photo}, where photo is the index of
+    """One picture of the whole outfit, or of one piece on the mannequin when there is a single slot; then a second image may
+    show its fabric close up. `slots` is a JSON list of {slot, description, photo}, where photo is the index of
     the image that shows it. Slots with the same photo stand side by side in it, in this order. App versions up to 4 send
     no photo: there images[i] shows slots[i]."""
     try:
         look = _picture_slots.validate_json(slots)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail="Invalid outfit slots") from exc
-    if len(images) > min(MAX_REFERENCES, len(look)):
+    if len(images) > (2 if len(look) == 1 else min(MAX_REFERENCES, len(look))):
         raise HTTPException(status_code=400, detail="Too many clothing photos")
     if all(s.photo is None for s in look):
-        for n, _ in enumerate(images):
-            look[n].photo = n
+        for n, (slot, _) in enumerate(zip(look, images)):
+            slot.photo = n
     if any(s.photo is not None and s.photo >= len(images) for s in look):
         raise HTTPException(status_code=422, detail="Invalid outfit slots")
 

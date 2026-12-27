@@ -18,5 +18,4 @@ object Routes {
     const val HISTORY = "outfit_history"
     const val PROFILE_DETAIL = "profile_detail/{section}"
     fun profileDetail(section: String) = "profile_detail/$section"
-    const val SETTINGS    = "settings"
 }

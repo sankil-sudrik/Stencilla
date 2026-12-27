@@ -31,13 +31,13 @@ private fun insightCategory(category: String?) = when (category) {
 
 /** What the closet costs and which kinds of clothes are worn most; the colours are in [ColorBar]. */
 @Composable
-fun WardrobeInsights(items: List<ClothingItemEntity>, onViewAll: () -> Unit) {
+fun WardrobeInsights(items: List<ClothingItemEntity>) {
     val categories = items.filter { it.wearCount > 0 }.groupBy { insightCategory(it.category) }
         .mapValues { (_, worn) -> worn.sumOf { it.wearCount } }.entries.sortedByDescending { it.value }.take(4)
     val priced = items.filter { it.purchasePriceCents != null }
     val wears = priced.sumOf { it.wearCount }
     val value = priced.sumOf { it.purchasePriceCents!!.toLong() } / 100.0
-    SectionHeader("Wardrobe insights", actionLabel = "View all", onAction = onViewAll)
+    SectionHeader("Wardrobe insights")
     FigureStrip(
         listOf(
             "${items.count { it.wearCount == 0 }}" to "never worn",
