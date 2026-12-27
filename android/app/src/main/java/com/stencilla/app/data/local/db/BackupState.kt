@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 data class BackupStateEntity(
     @PrimaryKey val key: String,    // "item:<id>", "outfit:<id>", "feedback:<id>"; "owner" holds the account's email
     val data: String,
-    val photoSent: Boolean = false,
+    val photoSent: Boolean = false, // unused since photos stay on the phone; removing it needs a database migration
 )
 
 @Dao

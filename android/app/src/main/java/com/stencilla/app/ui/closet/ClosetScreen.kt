@@ -1,19 +1,25 @@
 package com.stencilla.app.ui.closet
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.repository.PhotoFolder
 import com.stencilla.app.ui.closet.components.*
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SSpace
@@ -52,6 +58,14 @@ fun ClosetScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val restoring by viewModel.restoring.collectAsState()
+    val missingPhotos by viewModel.missingPhotos.collectAsState()
+    var photosDismissed by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        if (folder != null) viewModel.bringBackPhotos(folder) { found ->
+            Toast.makeText(context, if (found == 0) "No photos of your clothes in that folder" else "$found photos are back", Toast.LENGTH_LONG).show()
+        }
+    }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val shelves = remember(state.filteredItems) { shelves(state.filteredItems) }
@@ -69,6 +83,12 @@ fun ClosetScreen(
             onSettings = onNavigateToSettings, onAddItem = onAddItem,
         )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (missingPhotos > 0 && !restoring && !photosDismissed) item {
+                Message("Bring back your photos", "$missingPhotos ${if (missingPhotos == 1) "piece has" else "pieces have"} no photo. After a reinstall the photos are still in Pictures, Stencilla on this phone. Open that folder and tap \"Use this folder\".") {
+                    InkButton("Open the folder", { pickFolder.launch(PhotoFolder.PICKER_START) })
+                    TextButton(onClick = { photosDismissed = true }) { Text("Not now", color = SColors.G2) }
+                }
+            }
             when {
                 state.allItems.isEmpty() && restoring -> item {
                     Message("Getting your clothes…", "Looking for clothes saved in your account. This can take a minute.") { InkButton("Add clothes", onAddItem, outlined = true) }
@@ -81,7 +101,11 @@ fun ClosetScreen(
                 state.filteredItems.isEmpty() -> item {
                     Message("Nothing matches", "Try another word or filter.") { InkButton("Show everything", reset, outlined = true) }
                 }
-                else -> items(shelves, key = { it.name }) { Shelf(it.name, it.items, it.height, selected?.id, select, Modifier.padding(bottom = 20.dp)) }
+                else -> items(shelves, key = { it.name }) {
+                    key(missingPhotos) {   // a photo that came back has the same path, so the pictures only reload when drawn anew
+                        Shelf(it.name, it.items, it.height, selected?.id, select, Modifier.padding(bottom = 20.dp))
+                    }
+                }
             }
             item {
                 SectionHeader("Smart categories", Modifier.padding(top = 8.dp, bottom = 8.dp), actionLabel = "View all", onAction = reset)
@@ -91,7 +115,9 @@ fun ClosetScreen(
                 SectionHeader("Wardrobe overview", Modifier.padding(top = 28.dp, bottom = 12.dp))
                 FigureStrip(listOf("${state.totalCount}" to "items", "${state.outfitCount}" to "outfits", "${state.utilizationPct}%" to "worn so far"))
             }
-            if (recent.isNotEmpty()) item { Shelf("Recently added", recent, 110.dp, selected?.id, select, Modifier.padding(top = 28.dp)) }
+            if (recent.isNotEmpty()) item {
+                key(missingPhotos) { Shelf("Recently added", recent, 110.dp, selected?.id, select, Modifier.padding(top = 28.dp)) }
+            }
         }
         if (selected != null) SelectedPiece(selected, onOpen = { onOpenItem(selected.id) })
     }

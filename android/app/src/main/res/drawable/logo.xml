@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn in black: give it a tint where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="344.0dp"
+    android:height="186.0dp"
+    android:viewportWidth="344.0"
+    android:viewportHeight="186.0">
+    <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="@string/logo_word"/>
+    <path android:fillColor="#000000" android:pathData="@string/logo_hanger"/>
+</vector>

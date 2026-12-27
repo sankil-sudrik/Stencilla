@@ -21,6 +21,9 @@ object ImageFileUtil {
     /** Added to a photo's path for the piece cut out of it; an empty file means there is nothing to cut or the original is preferred. */
     const val CUT = ".cut.webp"
 
+    /** Longest side of a stored clothing photo in pixels: enough to read fabric and prints, about 80 to 250 KB. */
+    const val STORED_SIZE = 1280
+
     fun originalPath(path: String) = path.removeSuffix(CUT)
     fun wardrobeDir(context: Context) = File(context.filesDir, "wardrobe")
     fun outfitPicture(context: Context, outfitId: String) = File(context.filesDir, "outfits/$outfitId.jpg")

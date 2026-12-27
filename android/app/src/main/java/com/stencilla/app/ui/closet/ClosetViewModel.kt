@@ -1,5 +1,6 @@
 package com.stencilla.app.ui.closet
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.ClothingItemDao
@@ -9,6 +10,7 @@ import com.stencilla.app.data.remote.dto.CategoryCountDto
 import com.stencilla.app.data.remote.dto.ColorEntryDto
 import com.stencilla.app.data.remote.dto.SmartCategoryDto
 import com.stencilla.app.data.repository.ClosetBackup
+import com.stencilla.app.data.repository.PhotoFolder
 import com.stencilla.app.data.repository.WardrobeAnalyticsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -40,6 +42,7 @@ class ClosetViewModel @Inject constructor(
     private val outfitDao: OutfitDao,
     private val analyticsRepo: WardrobeAnalyticsRepository,
     backup: ClosetBackup,
+    private val photoFolder: PhotoFolder,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ClosetUiState())
@@ -47,6 +50,13 @@ class ClosetViewModel @Inject constructor(
 
     /** True while the closet is being fetched from the account. */
     val restoring: StateFlow<Boolean> = backup.restoring
+
+    /** How many pieces came back without their photo, as after a reinstall. */
+    val missingPhotos: StateFlow<Int> = photoFolder.missing.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun bringBackPhotos(folder: Uri, onDone: (Int) -> Unit) {
+        viewModelScope.launch { onDone(photoFolder.bringBack(folder)) }
+    }
 
     private var searchJob: Job? = null
 

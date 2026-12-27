@@ -41,6 +41,8 @@ class AuthViewModel @Inject constructor(
         submit(isNewAccount = true) { authRepository.register(email, password, fullName) }
     }
 
+    fun clearError() = _uiState.update { it.copy(error = null) }
+
     private fun submit(isNewAccount: Boolean, request: suspend () -> Result<Unit>) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }

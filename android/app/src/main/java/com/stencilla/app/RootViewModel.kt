@@ -6,6 +6,7 @@ import com.stencilla.app.data.repository.WardrobeRepository
 import kotlinx.coroutines.launch
 import com.stencilla.app.data.repository.AuthRepository
 import com.stencilla.app.data.repository.ClosetBackup
+import com.stencilla.app.data.repository.PhotoFolder
 import com.stencilla.app.data.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -19,8 +20,10 @@ class RootViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     wardrobeRepository: WardrobeRepository,
     closetBackup: ClosetBackup,
+    photoFolder: PhotoFolder,
 ) : ViewModel() {
     init {
+        viewModelScope.launch { photoFolder.keepPhotos() }
         viewModelScope.launch { wardrobeRepository.cutOutPhotos() }
         viewModelScope.launch { closetBackup.keepBackedUp(authRepository.accountFlow) }
     }

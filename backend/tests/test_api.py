@@ -24,6 +24,7 @@ from app.api.routes import outfits, planner, wardrobe  # noqa: E402
 from app.core.config import Settings, settings  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import _ensure_columns, app  # noqa: E402
+from app.models.closet import ClosetRecord  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.services import groq_service, image_service  # noqa: E402
 
@@ -296,16 +297,16 @@ def test_deleting_the_account_removes_its_data(client):
 
 
 def test_closet_backup_comes_back_and_stays_private(client, auth):
-    photo, url = b"\xff\xd8\xff shirt", "/closet/item/a-1"
-    assert client.put(url, data={"data": '{"name": "Tee"}'}, files={"photo": ("p", photo)}, headers=auth).status_code == 204
-    assert client.put(url, data={"data": '{"name": "Navy tee"}'}, headers=auth).status_code == 204  # keeps the photo
+    url = "/closet/item/a-1"
+    # older apps still send a photo; it must not be stored
+    assert client.put(url, data={"data": '{"name": "Tee"}'}, files={"photo": ("p", b"\xff\xd8\xff shirt")}, headers=auth).status_code == 204
+    assert client.put(url, data={"data": '{"name": "Navy tee"}'}, headers=auth).status_code == 204
     assert client.get("/closet", headers=auth).json() == [
-        {"kind": "item", "id": "a-1", "data": '{"name": "Navy tee"}', "has_photo": True}]
-    assert client.get(url + "/photo", headers=auth).content == photo
+        {"kind": "item", "id": "a-1", "data": '{"name": "Navy tee"}'}]
+    assert "photo" not in ClosetRecord.__table__.columns
 
     _, stranger = _account(client)
     assert client.get("/closet", headers=stranger).json() == []
-    assert client.get(url + "/photo", headers=stranger).status_code == 404
     client.delete(url, headers=stranger)
     assert len(client.get("/closet", headers=auth).json()) == 1
     assert client.get("/closet").status_code == 403
@@ -313,7 +314,6 @@ def test_closet_backup_comes_back_and_stays_private(client, auth):
     assert client.put("/closet/other/a", data={"data": "{}"}, headers=auth).status_code == 422
     assert client.put("/closet/item/a_b", data={"data": "{}"}, headers=auth).status_code == 422
     assert client.put(url, data={"data": "[]"}, headers=auth).status_code == 422
-    assert client.put(url, data={"data": "{}"}, files={"photo": ("p", b"<html>")}, headers=auth).status_code == 415
     assert client.delete(url, headers=auth).status_code == 204
     assert client.get("/closet", headers=auth).json() == []
 

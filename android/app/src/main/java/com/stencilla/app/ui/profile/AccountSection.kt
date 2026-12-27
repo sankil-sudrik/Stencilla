@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.stencilla.app.data.repository.PhotoFolder
 import com.stencilla.app.ui.components.FormCard
 import com.stencilla.app.ui.components.Heading
 import com.stencilla.app.ui.designsystem.SColors
@@ -49,13 +50,13 @@ internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: 
         val backup by viewModel.backedUp.collectAsState()
         Text(
             when {
-                backup.total == 0 -> "Clothes you add are saved to your account."
-                backup.saved == backup.total -> "All ${backup.total} pieces in your closet are saved to your account."
-                else -> "${backup.saved} of ${backup.total} pieces saved to your account. Keep the app open with internet until all are saved."
+                backup.total == 0 -> "The closet on this phone is empty, so there is nothing to save yet."
+                backup.saved == backup.total -> "The details of all ${backup.total} pieces are saved to your account."
+                else -> "Details of ${backup.saved} of ${backup.total} pieces saved to your account. Keep the app open with internet until all are saved."
             },
             fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1,
         )
-        Text("Closet, photos, outfits, plans and notes are kept in your account. Sign in after reinstalling or on a new phone and they come back.", fontSize = 12.sp, color = SColors.G3)
+        Text("Tags, outfits, plans and notes are kept in your account and come back when you sign in. ${PhotoFolder.WHERE}", fontSize = 12.sp, color = SColors.G3)
         TextButton(onClick = { dialog = AccountDialog.DELETE }, contentPadding = PaddingValues(0.dp)) {
             Text("Delete account and all data", fontSize = 13.sp, color = SColors.Error)
         }
@@ -116,7 +117,7 @@ private fun DeleteAccountDialog(state: AccountUiState, onConfirm: (String) -> Un
         title = { Text("Delete account?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This permanently deletes your account with its plans, notes, clothing photos and outfits, on our server and on this phone. It cannot be undone.")
+                Text("This permanently deletes your account with its plans, notes, clothes and outfits, and your clothing photos on this phone. It cannot be undone.")
                 PasswordField("Password", password) { password = it }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

@@ -29,6 +29,7 @@ class WardrobeRepository @Inject constructor(
     private val onDeviceLabeler: OnDeviceLabeler,
     private val dao: ClothingItemDao,
     private val cutter: PieceCutter,
+    private val photos: PhotoFolder,
 ) {
     fun observeItems(): Flow<List<ClothingItemEntity>> = dao.observeAll()
     fun observeByCategory(category: String): Flow<List<ClothingItemEntity>> = dao.observeByCategory(category)
@@ -42,8 +43,9 @@ class WardrobeRepository @Inject constructor(
         try {
             val roughLabel = onDeviceLabeler.labelImage(context, imageUri)
             val tags = try {
-                val photo = withContext(Dispatchers.IO) { ImageFileUtil.smallJpeg(context, localFile, TAG_PHOTO_SIZE) }
+                val photo = withContext(Dispatchers.IO) { ImageFileUtil.smallJpeg(context, localFile, ImageFileUtil.STORED_SIZE) }
                     ?: error("This photo could not be opened. Please choose another one.")
+                localFile.writeBytes(photo)   // only the small copy is kept
                 api.tagClothingItem(ImageFileUtil.jpegPart("image", photo))
             } catch (error: Exception) {
                 if (error is CancellationException || category == null) throw error
@@ -129,13 +131,13 @@ class WardrobeRepository @Inject constructor(
 
     suspend fun deleteItem(item: ClothingItemEntity) {
         val photo = (dao.getById(item.id) ?: item).localImagePath.removeSuffix(CUT)
+        dao.delete(item)
+        photos.deleteCopies(setOf("item-${item.id}"))
         File(photo).delete()
         File(photo + CUT).delete()
-        dao.delete(item)
     }
 
     private companion object {
         const val CUT_TRIES = 10
-        const val TAG_PHOTO_SIZE = 1280   // enough to read fabric and prints, small enough for slow mobile data
     }
 }

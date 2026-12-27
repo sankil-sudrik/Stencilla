@@ -5,6 +5,7 @@ import com.stencilla.app.data.repository.backupJson
 import com.stencilla.app.data.repository.mainPiecesFirst
 import com.stencilla.app.data.repository.pictureText
 import com.stencilla.app.data.repository.sharePhotos
+import com.stencilla.app.data.repository.photoKey
 import com.stencilla.app.data.repository.toBackup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,5 +39,9 @@ class PictureTest {
         assertFalse(saved.contains("/phone/"))
         val back = backupJson.decodeFromString<ClothingItemEntity>(saved)
         assertEquals("Uniqlo" to 3, back.brand to back.wearCount)
+    }
+
+    @Test fun `a copy of a photo is found again under the name Android gave it`() {
+        listOf("item-a1-b2.jpg", "item-a1-b2 (1).jpg", "item-a1-b2").forEach { assertEquals("item-a1-b2", photoKey(it)) }
     }
 }

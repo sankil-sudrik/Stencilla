@@ -45,7 +45,8 @@ internal val backupJson = Json { ignoreUnknownKeys = true; encodeDefaults = true
 internal const val ORIGINAL = "original"
 
 /**
- * Keeps a copy of the closet in the account, so it returns after the app was deleted or on another phone.
+ * Keeps the details of the closet in the account, so they return after the app was deleted or on another phone.
+ * Photos are not sent; [PhotoFolder] keeps those on the phone.
  * The closet on the phone stays the one the app works with, also without internet.
  */
 @Singleton
@@ -55,8 +56,9 @@ class ClosetBackup @Inject constructor(
     private val db: StencillaDatabase,
     private val planner: PlannerRepository,
     private val notes: StyleNotesRepository,
+    private val photos: PhotoFolder,
 ) {
-    private class Record(val kind: String, val id: String, val data: String, val photo: File?) {
+    private class Record(val kind: String, val id: String, val data: String) {
         val key get() = "$kind:$id"
     }
 
@@ -66,7 +68,7 @@ class ClosetBackup @Inject constructor(
     val restoring: StateFlow<Boolean> = _restoring.asStateFlow()
 
     val progress: Flow<BackupProgress> = combine(db.clothingItemDao().observeAll(), state.observeAll()) { items, states ->
-        val saved = states.filter { it.photoSent }.mapTo(HashSet()) { it.key }
+        val saved = states.mapTo(HashSet()) { it.key }
         BackupProgress(items.count { "item:${it.id}" in saved }, items.size)
     }
 
@@ -123,33 +125,20 @@ class ClosetBackup @Inject constructor(
             }
         }
         // Gone from the server but still here: forget that it was sent, so it is sent again. Nothing is ever deleted here.
-        val there = remote.associateBy { "${it.kind}:${it.id}" }
+        val there = remote.mapTo(HashSet()) { "${it.kind}:${it.id}" }
         known.values.forEach {
-            val copy = there[it.key]
-            if (copy == null) { if (it.key in local) state.delete(it.key) }
-            else if (it.photoSent && !copy.hasPhoto && local[it.key]?.photo != null) state.save(it.copy(photoSent = false))
+            if (it.key !in there && it.key in local) state.delete(it.key)
         }
     }
 
     private suspend fun restore(record: ClosetRecordDto, local: Record?, known: BackupStateEntity?) {
         if (local == null && known != null) return   // deleted here while offline; push() passes that on
-        val photo = photoFile(record)
-        if (record.hasPhoto && photo?.exists() == false) {
-            photo.parentFile?.mkdirs()
-            val partial = File(photo.path + ".part")
-            try {
-                api.closetPhoto(record.kind, record.id).use { body -> partial.outputStream().use { body.byteStream().copyTo(it) } }
-                check(partial.renameTo(photo)) { "Could not store a photo" }
-            } catch (error: HttpException) {
-                if (error.code() != 404) throw error
-            }
-        }
         // Changed on another phone and not here. shortcut: when both changed it, this phone wins; needs change times per field to merge.
         val changedElsewhere = local != null && known != null && local.data == known.data && record.data != known.data
         when {
             local == null || changedElsewhere -> {
                 insert(record)
-                state.save(BackupStateEntity("${record.kind}:${record.id}", record.data, record.hasPhoto))
+                state.save(BackupStateEntity("${record.kind}:${record.id}", record.data))
             }
             record.kind == "item" -> db.clothingItemDao().getById(record.id)?.let { item ->
                 val original = File(ImageFileUtil.originalPath(item.localImagePath))
@@ -163,18 +152,14 @@ class ClosetBackup @Inject constructor(
             val item = backupJson.decodeFromString<ClothingItemEntity>(record.data)
             val current = db.clothingItemDao().getById(record.id)?.localImagePath
             val path = current ?: File(ImageFileUtil.wardrobeDir(context), "${record.id}.jpg").path
-            if (current == null && item.localImagePath == ORIGINAL && File(path).exists()) File(path + ImageFileUtil.CUT).createNewFile()
+            if (current == null && item.localImagePath == ORIGINAL) {   // the photo itself may come back later
+                File(path).parentFile?.mkdirs()
+                File(path + ImageFileUtil.CUT).createNewFile()
+            }
             db.clothingItemDao().insert(item.copy(id = record.id, localImagePath = path))
         }
         "outfit" -> db.outfitDao().insert(backupJson.decodeFromString<OutfitEntity>(record.data).copy(id = record.id))
         else -> db.outfitFeedbackDao().upsert(backupJson.decodeFromString<OutfitFeedbackEntity>(record.data).copy(outfitId = record.id))
-    }
-
-    private suspend fun photoFile(record: ClosetRecordDto): File? = when (record.kind) {
-        "item" -> File(db.clothingItemDao().getById(record.id)?.let { ImageFileUtil.originalPath(it.localImagePath) }
-            ?: File(ImageFileUtil.wardrobeDir(context), "${record.id}.jpg").path)
-        "outfit" -> ImageFileUtil.outfitPicture(context, record.id)
-        else -> null
     }
 
     // ── Phone to server ──
@@ -183,24 +168,20 @@ class ClosetBackup @Inject constructor(
         db.clothingItemDao().getAll().map { item ->
             val original = File(ImageFileUtil.originalPath(item.localImagePath))
             val showsOriginal = item.localImagePath == original.path && File(original.path + ImageFileUtil.CUT).exists()
-            Record("item", item.id, item.toBackup(showsOriginal), original.takeIf { it.exists() })
+            Record("item", item.id, item.toBackup(showsOriginal))
         } + db.outfitDao().getAll().map {
-            Record("outfit", it.id, backupJson.encodeToString(it), ImageFileUtil.outfitPicture(context, it.id).takeIf { f -> f.exists() })
-        } + db.outfitFeedbackDao().getAll().map { Record("feedback", it.outfitId, backupJson.encodeToString(it), null) }
+            Record("outfit", it.id, backupJson.encodeToString(it))
+        } + db.outfitFeedbackDao().getAll().map { Record("feedback", it.outfitId, backupJson.encodeToString(it)) }
 
-    private fun changed(record: Record, sent: BackupStateEntity?) =
-        sent == null || sent.data != record.data || (record.photo != null && !sent.photoSent)
+    private fun changed(record: Record, sent: BackupStateEntity?) = sent?.data != record.data
 
     private suspend fun push() {
         val records = records()
         val sent = state.getAll().filter { it.key != OWNER }.associateBy { it.key }
         for (record in records.filter { changed(it, sent[it.key]) }) {
-            val photo = record.photo?.takeIf { sent[record.key]?.photoSent != true }
-            val bytes = photo?.let { if (record.kind == "item") ImageFileUtil.smallJpeg(context, it, PHOTO_SIZE) else it.readBytes() }
-            val part = bytes?.let { ImageFileUtil.jpegPart("photo", it) }
-            val response = api.saveClosetRecord(record.kind, record.id, record.data.toRequestBody("text/plain".toMediaType()), part)
+            val response = api.saveClosetRecord(record.kind, record.id, record.data.toRequestBody("text/plain".toMediaType()))
             if (response.isSuccessful) {
-                state.save(BackupStateEntity(record.key, record.data, photo != null || sent[record.key]?.photoSent == true))
+                state.save(BackupStateEntity(record.key, record.data))
             } else if (response.code() in REFUSED) {
                 Log.w(TAG, "The server refused a ${record.kind}: ${response.code()}")   // tried again with the next change
             } else throw HttpException(response)
@@ -230,19 +211,25 @@ class ClosetBackup @Inject constructor(
             "This phone still has clothes or plans from another account that are not saved online yet. Sign in to that account once with " +
                 "internet and wait until Profile, Account says everything is saved. To start fresh instead, clear the app's data in Android's settings."
         }
+        check(photos.sync()) {
+            "The clothing photos of the other account could not be copied to this phone's Pictures folder, and switching would delete them. " +
+                "Free some space and try again. To start fresh instead, clear the app's data in Android's settings."
+        }
     }
 
-    /** After the server accepted [email]: another account's closet leaves this phone; it is safe in that account. */
+    /** After the server accepted [email]: another account's closet leaves the app; its details are in that account, its photos in [PhotoFolder]. */
     suspend fun prepareFor(email: String) {
         val owner = owner()
         if (owner != null && !owner.equals(email, ignoreCase = true)) wipe()
         setOwner(email)
     }
 
-    /** Removes everything about the closet from this phone, not from the server. */
-    suspend fun wipe() = withContext(Dispatchers.IO + NonCancellable) {
+    /** Empties the app, not the server. [alsoPhotoFolder] removes the copies outside the app too. */
+    suspend fun wipe(alsoPhotoFolder: Boolean = false) = withContext(Dispatchers.IO + NonCancellable) {
         lock.withLock {
+            val copies = photos.keys()
             db.clearAllTables()
+            if (alsoPhotoFolder) photos.deleteCopies(copies)
             ImageFileUtil.wardrobeDir(context).deleteRecursively()
             File(context.filesDir, "outfits").deleteRecursively()
             File(context.cacheDir, "camera_captures").deleteRecursively()
@@ -252,7 +239,6 @@ class ClosetBackup @Inject constructor(
     private companion object {
         const val TAG = "ClosetBackup"
         const val OWNER = "owner"
-        const val PHOTO_SIZE = 1280
         val REFUSED = setOf(409, 413, 415, 422)
     }
 }

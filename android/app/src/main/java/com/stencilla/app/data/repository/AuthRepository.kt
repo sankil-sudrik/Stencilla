@@ -73,7 +73,7 @@ class AuthRepository @Inject constructor(
         if (!response.isSuccessful) throw HttpException(response)
         withContext(NonCancellable) {   // signing out may close the screen that asked for this
             logout()   // stops the backup
-            backup.wipe()
+            backup.wipe(alsoPhotoFolder = true)
         }
     }
 }
