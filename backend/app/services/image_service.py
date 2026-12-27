@@ -40,18 +40,19 @@ _FRAMES = {
 }
 
 
+# The prompts end with the clothes: the model may read only the first 512 tokens (about 2,000 characters).
 def _piece_prompt(slot: str, description: str, photos: int) -> str:
     frame = _FRAMES.get(slot, "close view of the part of the body where it is worn")
     source = "in the reference image" if photos == 1 else (
         "in the first reference image; the second reference image is a close-up of its fabric")
     copy = (f"Reproduce it exactly as {source}: same colour, pattern, print and its place, fabric texture, cut, length and "
-            "details. Take only this piece from the reference images. ") if photos else ""
+            "details. Take only this piece from the reference images.") if photos else ""
     return (
         f"Studio catalogue photo of a plain, faceless, light grey mannequin wearing exactly one piece, front view, {frame}, "
-        "soft even daylight, plain warm off-white background.\n"
-        f"The piece ({slot}): {description}\n"
-        f"{copy}The whole piece is in the frame, sharp and well lit, and fills most of it; the rest of the mannequin is bare "
-        "light grey."
+        "soft even daylight, plain warm off-white background. The whole piece is in the frame, sharp and well lit, and fills "
+        "most of it; the rest of the mannequin is bare light grey.\n"
+        f"{copy}\n"
+        f"The piece ({slot}): {description}"
     )
 
 
@@ -72,10 +73,10 @@ def build_prompt(slots: list[Slot], photos: int = 0) -> str:
     return (
         "Full-length studio fashion photo of a plain, faceless, light grey mannequin wearing one complete outfit, "
         "front view, whole body from head to feet in frame, soft even daylight, plain warm off-white background.\n"
-        f"The outfit consists of exactly {len(slots)} pieces:\n" + "\n".join(lines) + "\n"
         "Reproduce every referenced piece exactly as in its reference image: same colour, pattern, print, fabric, cut, length "
         "and details. Take only the clothing from the reference images. Each piece is worn the usual way and clearly visible; "
-        "the rest of the mannequin is bare light grey."
+        "the rest of the mannequin is bare light grey.\n"
+        f"The outfit consists of exactly {len(slots)} pieces:\n" + "\n".join(lines)
     )
 
 

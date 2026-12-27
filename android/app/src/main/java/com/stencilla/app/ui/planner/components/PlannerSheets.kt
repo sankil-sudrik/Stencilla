@@ -12,12 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.PlannerEventEntity
+import com.stencilla.app.ui.components.OutfitPicture
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
-import com.stencilla.app.ui.designsystem.components.RemoteImage
 import com.stencilla.app.ui.theme.heading
 import java.io.File
 import java.time.Instant
@@ -136,6 +138,7 @@ fun PlannerDatePicker(initial: LocalDate, onPick: (LocalDate) -> Unit, onDismiss
 fun UpcomingPlansSheet(
     events: List<PlannerEventEntity>,
     pictureOf: (PlannerEventEntity) -> File?,
+    piecesOf: (PlannerEventEntity) -> List<ClothingItemEntity>,
     onOpen: (PlannerEventEntity) -> Unit,
     onDelete: (PlannerEventEntity) -> Unit,
     onDismiss: () -> Unit,
@@ -152,25 +155,22 @@ fun UpcomingPlansSheet(
             )
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            items(events, key = { it.id }) { event -> PlanRow(event, pictureOf(event), { onOpen(event) }, { onDelete(event) }) }
+            items(events, key = { it.id }) { event -> PlanRow(event, pictureOf(event), piecesOf(event), { onOpen(event) }, { onDelete(event) }) }
         }
     }
 }
 
 @Composable
-private fun PlanRow(event: PlannerEventEntity, picture: File?, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun PlanRow(event: PlannerEventEntity, picture: File?, pieces: List<ClothingItemEntity>, onOpen: () -> Unit, onDelete: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
     val day = runCatching { LocalDate.parse(event.eventDate).format(DAY_FORMAT) }.getOrDefault(event.eventDate)
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        picture?.let {
-            RemoteImage(
-                model = it, shape = SShapes.Card, placeholder = SColors.PlannerSoft,
-                modifier = Modifier.padding(end = 12.dp).width(42.dp).height(56.dp),
-            )
-        }
+        if (picture != null || pieces.isNotEmpty()) OutfitPicture(
+            picture, pieces, null, Modifier.padding(end = 12.dp).width(42.dp).height(56.dp).clip(SShapes.Card), back = SColors.PlannerSoft,
+        )
         Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
             Text(
                 event.title, style = MaterialTheme.typography.bodyLarge, color = SColors.G1,

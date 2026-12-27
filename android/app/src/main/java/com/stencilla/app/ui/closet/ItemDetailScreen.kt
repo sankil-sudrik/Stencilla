@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -24,6 +25,8 @@ import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.MannequinRepository
 import com.stencilla.app.data.local.db.title
+import com.stencilla.app.data.repository.details
+import com.stencilla.app.data.repository.goesOnMannequin
 import com.stencilla.app.ui.components.ChipOption
 import com.stencilla.app.ui.components.Chips
 import com.stencilla.app.ui.components.ColorDot
@@ -72,6 +75,7 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
                 TextButton(onClick = { viewModel.editTags { this } }) { Text("Looks right", color = SColors.BrandDark) }
             }
             Tags(item, viewModel::editTags)
+            Details(item, viewModel)
             OwnerDetails(item, viewModel::edit)
             TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Remove from closet", fontSize = 13.sp, color = SColors.Error)
@@ -89,12 +93,12 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
     )
 }
 
-/** The piece on the mannequin, with ways to look at the real photo and to draw it anew. */
+/** Clothes on the mannequin, with a way to draw them anew. Accessories cut out or as photographed. */
 @Composable
 private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     val path = item.localImagePath
     val drawing by viewModel.drawing.collectAsState()
-    val next = remember(path, drawing) { viewModel.nextPhoto(item)?.path }
+    val next = remember(path, item.category) { viewModel.nextPhoto(item)?.path }
     val drawn = remember(path, drawing) { File(ImageFileUtil.originalPath(path) + ImageFileUtil.WORN).exists() }
     val failed = (drawing.failures[item.id] ?: 0) >= MannequinRepository.MAX_FAILURES
     AsyncImage(
@@ -102,7 +106,7 @@ private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = 
         modifier = Modifier.fillMaxWidth().aspectRatio(if (path.endsWith(ImageFileUtil.WORN)) 3f / 4f else 1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
             .padding(if (path.endsWith(ImageFileUtil.CUT)) 16.dp else 0.dp),
     )
-    if (!drawn) Text(
+    if (item.goesOnMannequin && !drawn) Text(
         when {
             failed -> "The mannequin picture did not work out."
             drawing.usedUp -> "Today's free pictures are used up. This piece is drawn on the mannequin later."
@@ -112,10 +116,9 @@ private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = 
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (next != null) TextButton({ viewModel.switchPhoto(item) }) {
-            val label = if (next.endsWith(ImageFileUtil.WORN)) "Show on the mannequin" else if (next.endsWith(ImageFileUtil.CUT)) "Show the cut-out" else "Show the photo"
-            Text(label, fontSize = 13.sp, color = SColors.BrandDark)
+            Text(if (next.endsWith(ImageFileUtil.CUT)) "Show the cut-out" else "Show the photo", fontSize = 13.sp, color = SColors.BrandDark)
         }
-        if (drawn || failed) TextButton({ viewModel.drawAgain(item) }) { Text("Draw again", fontSize = 13.sp, color = SColors.BrandDark) }
+        if (item.goesOnMannequin && (drawn || failed)) TextButton({ viewModel.drawAgain(item) }) { Text("Draw again", fontSize = 13.sp, color = SColors.BrandDark) }
     }
 }
 
@@ -151,6 +154,29 @@ private fun Tags(item: ClothingItemEntity, edit: (ClothingItemEntity.() -> Cloth
     if (fits.isNotEmpty()) ChoiceRow("Fit", fits, item.fit) { v -> edit { copy(fit = v) } }
     ChoiceRow("Formality", StyleOptions.itemFormalities, item.formality) { v -> edit { copy(formality = v) } }
     ChoiceRow("Season", StyleOptions.itemSeasons, item.season) { v -> edit { copy(season = v) } }
+}
+
+/** Everything else the AI saw, such as collar, buttons and stitching. The mannequin picture is drawn from these lines. */
+@Composable
+private fun Details(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = FormCard {
+    val reading by viewModel.reading.collectAsState()
+    val details = item.details()
+    Heading("Details from the photo")
+    if (details.isEmpty()) {
+        Text(item.aiImageDescription ?: "No details yet.", fontSize = 13.sp, color = SColors.G2)
+        TextButton(viewModel::readDetails, enabled = !reading.busy) {
+            Text(if (reading.busy) "Looking at the photo…" else "Read every detail from the photo", fontSize = 13.sp, color = SColors.BrandDark)
+        }
+        reading.error?.let { Text(it, fontSize = 12.sp, color = SColors.Error) }
+    } else {
+        Text(
+            if (item.goesOnMannequin) "Tap a line to correct it, then tap \"Draw again\" under the picture." else "Tap a line to correct it.",
+            fontSize = 12.sp, color = SColors.G3,
+        )
+        details.forEachIndexed { n, (label, value) ->
+            key(n) { ExpandableRow(label, { Value(value.ifBlank { null }) }) { Field("What it looks like", value, { v -> viewModel.editDetail(n, v) }, lines = 2) } }
+        }
+    }
 }
 
 @Composable
@@ -193,5 +219,8 @@ private fun ChoiceRow(label: String, options: List<ChipOption>, selected: String
 @Composable
 private fun Value(text: String?, color: Color? = null) {
     color?.let { ColorDot(it, 16.dp) }
-    Text(text ?: "Add", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (text == null) SColors.BrandDark else SColors.G1)
+    Text(
+        text ?: "Add", Modifier.widthIn(max = 210.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        color = if (text == null) SColors.BrandDark else SColors.G1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }

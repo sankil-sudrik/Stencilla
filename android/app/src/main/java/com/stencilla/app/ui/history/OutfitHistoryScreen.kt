@@ -17,8 +17,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.stencilla.app.data.repository.OutfitLook
 import com.stencilla.app.data.repository.OutfitRepository
+import com.stencilla.app.ui.components.OutfitPicture
 import com.stencilla.app.ui.components.SubPageHeader
-import com.stencilla.app.ui.designsystem.components.RemoteImage
 import com.stencilla.app.ui.designsystem.SColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -48,18 +48,12 @@ fun OutfitHistoryScreen(onBack: () -> Unit, viewModel: OutfitHistoryViewModel = 
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(looks, key = { it.outfit.id }) { (o, images) ->
+                items(looks, key = { it.outfit.id }) { (o, picture, pieces) ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(SColors.Surface).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        RemoteImage(
-                            model = images.firstOrNull(),
-                            shape = RoundedCornerShape(3.dp),
-                            placeholder = SColors.Placeholder1,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp, 84.dp),
-                        )
+                        OutfitPicture(picture, pieces, null, Modifier.size(64.dp, 84.dp).clip(RoundedCornerShape(3.dp)))
                         Column {
                             Text(o.occasion.replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.SemiBold, color = SColors.G1)
                             Text(fmt.format(Date(o.createdAt)), fontSize = 11.sp, color = SColors.G4)

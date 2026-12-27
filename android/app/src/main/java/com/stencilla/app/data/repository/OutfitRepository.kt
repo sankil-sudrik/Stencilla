@@ -34,16 +34,17 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class OutfitLook(val outfit: OutfitEntity, val images: List<File>, val picture: File? = null, val pieces: List<ClothingItemEntity> = emptyList())
+data class OutfitLook(val outfit: OutfitEntity, val picture: File? = null, val pieces: List<ClothingItemEntity> = emptyList()) {
+    /** False when its clothes were deleted and there is no picture of them. */
+    val canBeShown get() = picture != null || pieces.isNotEmpty()
+}
 
-/** The look with a picture to show for a day: of the clothes planned for it or, with nothing planned, the newest one made that day. */
+/** The look to show for a day: of the clothes planned for it or, with nothing planned, the newest one made that day. */
 fun List<OutfitLook>.lookFor(plannedIds: String?, day: LocalDate): OutfitLook? {
     fun ids(s: String) = s.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     val planned = ids(plannedIds.orEmpty())
-    return firstOrNull { look ->
-        look.picture != null && if (planned.isNotEmpty()) ids(look.outfit.itemIds) == planned
-        else Instant.ofEpochMilli(look.outfit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() == day
-    }
+    if (planned.isNotEmpty()) return filter { ids(it.outfit.itemIds) == planned }.run { find { it.picture != null } ?: firstOrNull() }
+    return find { it.canBeShown && Instant.ofEpochMilli(it.outfit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() == day }
 }
 
 private val PICTURE_ORDER = listOf("dress", "outerwear", "top", "bottom", "shoes", "bag")
@@ -62,14 +63,21 @@ internal fun sharePhotos(count: Int, photos: Int): List<IntRange> {
     }
 }
 
-/** What the picture model reads about a piece. The colour code is only an estimate, so it is left out when a photo shows the colour. */
-internal fun ClothingItemEntity.pictureText(hasPhoto: Boolean): String {
+/**
+ * What the picture model reads about a piece. The colour code is only an estimate, so it is left out when a photo shows
+ * the colour. The model reads about 2,000 characters in all, so each piece of a whole outfit gets the short [limit].
+ */
+internal fun ClothingItemEntity.pictureText(hasPhoto: Boolean, limit: Int = 300): String {
     fun color(name: String?, hex: String?) = if (hasPhoto || hex == null) name else listOfNotNull(name, "in color $hex").joinToString(" ")
     val tags = listOfNotNull(
         color(colorPrimary, colorPrimaryHex), color(colorSecondary, colorSecondaryHex)?.let { "with $it" },
         pattern, material, fit?.let { "$it fit" }, subcategory ?: category,
     ).filter { it.isNotBlank() }.joinToString(", ").replace('_', ' ')
-    return listOfNotNull(tags.ifEmpty { null }, aiImageDescription?.ifBlank { null }).joinToString(". ").take(600).ifEmpty { "clothing item" }
+    val details = details().filter { it.second.isNotBlank() }.map { (label, value) -> "$label: $value" }
+        .ifEmpty { listOfNotNull(aiImageDescription?.ifBlank { null }?.take(limit - tags.length - 2)) }
+    // Whole details only: half a sentence would be drawn wrong.
+    return details.runningFold(tags) { text, detail -> if (text.isEmpty()) detail else text + (if (text == tags) ". " else "; ") + detail }
+        .last { it.length <= limit || it == tags }.ifEmpty { "clothing item" }
 }
 
 @Singleton
@@ -97,14 +105,10 @@ class OutfitRepository @Inject constructor(
         return outfit
     }
 
-    /** Every saved outfit, newest first, with its images: the full-look picture if there is one, then the item photos. */
+    /** Every saved outfit, newest first, with its clothes and the full-look picture if there is one. */
     fun observeLooks(): Flow<List<OutfitLook>> = combine(outfitDao.observeAll(), clothingDao.observeAll()) { outfits, items ->
         val closet = items.associateBy { it.id }
-        outfits.map { outfit ->
-            val picture = picture(outfit.id)
-            val pieces = outfit.pieces(closet)
-            OutfitLook(outfit, listOfNotNull(picture) + pieces.map { ImageFileUtil.piecePhoto(it.localImagePath) }.filter { it.exists() }, picture, pieces)
-        }
+        outfits.map { OutfitLook(it, picture(it.id), it.pieces(closet)) }
     }.flowOn(Dispatchers.IO)
 
     private fun OutfitEntity.pieces(closet: Map<String, ClothingItemEntity>) = itemIds.split(",").mapNotNull { closet[it.trim()] }

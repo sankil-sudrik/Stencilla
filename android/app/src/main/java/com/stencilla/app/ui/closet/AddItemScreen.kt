@@ -74,7 +74,8 @@ fun AddItemScreen(
             if (state.selectedImageUri == null) {
                 Text("Take a photo. That's all.", fontSize = 18.sp, color = SColors.G1)
                 Text(
-                    "The AI reads the type, colours, pattern, material, fit and season, then draws each piece on the mannequin. " +
+                    "The AI notes every detail once: colours, pattern, fabric, collar, sleeves, buttons, stitching, wash, sole and heel. " +
+                        "Clothes are then drawn on the mannequin; shoes, bags and accessories are shown as they are. " +
                         "Several clothes in one photo, or a photo of you wearing them, are split into separate pieces.",
                     fontSize = 13.sp, color = SColors.G3,
                 )

@@ -91,6 +91,45 @@ def _clean_box(box: object) -> list[int] | None:
     return [left, top, right, bottom] if right - left >= 20 and bottom - top >= 20 else None
 
 
+# What to note about each kind of piece, the most telling first: the photo is only given once.
+_DETAILS = (
+    "For every piece: style (the exact kind and cut, such as oxford shirt, mom jeans, road running shoes or block-heel "
+    "pumps), print (each logo, text or picture: wording, colours, size and place), pattern (motif, scale, spacing, direction "
+    "and colours), colours (the shade of each part), fabric (weave or knit, texture, thickness, shine, stretch), stitching "
+    "(seams, topstitching and thread colour). "
+    "For top, dress and outerwear also: neckline (shape and depth, or the collar or lapel type and size), sleeves (length, "
+    "shape and shoulder), cuffs, closure (buttons, zip, hooks or drape: how many, colour, size, placket), pockets, waist, "
+    "hem, length (where it ends on the body), lining. "
+    "For bottom also: waist (rise, waistband, belt loops, pleats), closure, leg (shape from hip to hem), wash (denim shade, "
+    "fading, whiskers), distressing (rips and their place), pockets, hem, length. "
+    "For shoes also: height (low, mid or high top), toe (shape), heel (type and height in cm), sole (thickness, colour, "
+    "tread), upper (material and panels), closure (laces, straps, slip-on, buckle and their colour). "
+    "For watch, jewelry, bag, belt, eyewear, headwear, scarf and accessory also: shape, size, material, strap (or chain or "
+    "handle), dial (face, markers and hands), hardware (metal colour, clasps, stones)."
+)
+MAX_DESCRIPTION = 1200
+
+
+def _words(value: object) -> str:
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return ", ".join(filter(None, map(_words, value)))
+    text = " ".join(str(value).split()) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+    return "" if text.lower().rstrip(".") in ("none", "null", "n/a", "not visible", "not applicable", "unknown") else text
+
+
+def _describe(details: object) -> str | None:
+    """One detail per line, 'Neckline: ribbed crew neck'. The app shows these lines and the picture model draws from them."""
+    if isinstance(details, dict):
+        lines = [f"{str(key).replace('_', ' ').strip().capitalize()}: {_words(value)[:200]}"
+                 for key, value in details.items() if _words(value)]
+    else:
+        lines = [_words(details)[:MAX_DESCRIPTION]]
+    text = "\n".join(lines)
+    return (text if len(text) <= MAX_DESCRIPTION else text[:MAX_DESCRIPTION].rsplit("\n", 1)[0]) or None
+
+
 def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg") -> list[dict]:
     """The tags of every piece in the photo and where it is, the main one first."""
     b64 = base64.standard_b64encode(image_bytes).decode()
@@ -102,14 +141,13 @@ def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg") -> list[di
         "piece. Leave out what is mostly hidden, cut off or only in the background. Never list the same piece twice. "
         'Return ONLY valid JSON (no markdown, no explanation): {"pieces": [...]}, where each piece has these keys: '
         "box, category, subcategory, color_primary, color_primary_hex, color_secondary, color_secondary_hex, pattern, "
-        "formality, season, material, fit, ai_image_description. "
+        "formality, season, material, fit, details. "
         "box is [left, top, right, bottom] around the whole piece, as whole numbers from 0 to 1000 relative to the width and "
         "height of the photo. "
-        "ai_image_description is at most 60 words from which someone could draw exactly this piece without the photo: exact "
-        "type, neckline or collar, sleeves, closure, length and hem; the pattern with its size, spacing, direction and "
-        "colours; any print, logo or text with its wording, colours, size and place; the look of the fabric (weave, knit, "
-        "shine, wash, fading) and the shade of each colour; pockets, seams and hardware. Mention only what is visible, not "
-        "the person or background. "
+        "details is an object from which someone could make an exact copy of this piece without the photo. Look closely and "
+        "give every key below that applies and is visible, in this order; leave out the others. Each value is a string of 2 "
+        "to 15 exact words with counts, sizes and places. Never guess, and never mention the person or background. "
+        f"{_DETAILS} "
         "category must be one of: top, bottom, dress, outerwear, shoes, bag, watch, jewelry, belt, eyewear, headwear, "
         "scarf, accessory; put the specific type (e.g. t-shirt, jeans, saree, sneakers, ring) in subcategory. "
         f"color_primary and color_secondary must each be one of: {', '.join(TAG_COLORS)}; pick the closest name. "
@@ -128,13 +166,14 @@ def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg") -> list[di
                 {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
                 {"type": "text", "text": prompt},
             ]}],
-            max_completion_tokens=2048,
+            max_completion_tokens=3500,  # six detailed pieces; with the photo it must stay under 8,000 tokens a minute
             reasoning_effort="none",
             temperature=0.1,
             response_format={"type": "json_object"},
         )
         found = _extract_json(resp.choices[0].message.content or "").get("pieces")
-        pieces = [{**_clean_tags(p), "box": _clean_box(p.get("box"))} for p in found or [] if isinstance(p, dict)]
+        pieces = [{**_clean_tags(p), "box": _clean_box(p.get("box")), "ai_image_description": _describe(p.get("details"))}
+                  for p in found or [] if isinstance(p, dict)]
         if not pieces:
             raise AIServiceError("No clothing found in the photo")
         return pieces[:MAX_PIECES]

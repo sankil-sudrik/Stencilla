@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.data.local.db.lookName
 import com.stencilla.app.data.repository.lookFor
 import com.stencilla.app.ui.components.LookDialog
@@ -44,18 +45,21 @@ fun PlannerScreen(
     viewModel: PlannerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
-    val today = remember { LocalDate.now() }
+    val today = LocalDate.now()   // not remembered: the app may stay open overnight
     val selected = state.selectedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: today
     val allEvents = (state.calendarEvents + state.upcomingEvents).distinctBy { it.id }
-    // A day shows one plan: the first one that has an outfit, if any
+    // A day shows one plan: the newest one that has an outfit, if any
     fun eventOn(day: LocalDate) = allEvents.filter { it.eventDate == day.toString() }
-        .let { onDay -> onDay.firstOrNull { !it.plannedOutfitIds.isNullOrBlank() } ?: onDay.firstOrNull() }
+        .let { onDay -> onDay.filter { !it.plannedOutfitIds.isNullOrBlank() }.maxByOrNull { it.id } ?: onDay.firstOrNull() }
 
-    // The clothes planned for a day, drawn if there is a picture of them; without a plan, the look made that day
+    fun piecesOf(event: PlannerEventEntity?) = event?.plannedOutfitIds.orEmpty().split(",").mapNotNull { state.pieces[it.trim()] }
+
+    // The clothes planned for a day, drawn if there is a picture of them; without a plan, the look made that day.
+    // Today without a plan has the same look as the Today tab: the newest one.
     fun dayLook(day: LocalDate): DayLook {
         val event = eventOn(day)
-        val look = state.looks.lookFor(event?.plannedOutfitIds, day)
-        val pieces = event?.plannedOutfitIds.orEmpty().split(",").mapNotNull { state.pieces[it.trim()] }.ifEmpty { look?.pieces.orEmpty() }
+        val look = state.looks.lookFor(event?.plannedOutfitIds, day) ?: state.looks.firstOrNull().takeIf { event == null && day == today }
+        val pieces = piecesOf(event).ifEmpty { look?.pieces.orEmpty() }
         return DayLook(
             date = day,
             label = dayLabel(day, today),
@@ -120,7 +124,8 @@ fun PlannerScreen(
     if (showUpcoming) {
         UpcomingPlansSheet(
             events = state.upcomingEvents,
-            pictureOf = { state.looks.lookFor(it.plannedOutfitIds ?: return@UpcomingPlansSheet null, today)?.picture },
+            pictureOf = { event -> event.plannedOutfitIds?.ifBlank { null }?.let { state.looks.lookFor(it, today)?.picture } },
+            piecesOf = ::piecesOf,
             onOpen = { viewModel.selectDate(it.eventDate); showUpcoming = false },
             onDelete = viewModel::deleteEvent,
             onDismiss = { showUpcoming = false },

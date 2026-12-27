@@ -31,23 +31,23 @@ internal fun PrivacySection() {
     }
     FormCard {
         Heading("When you add clothes")
-        Note("The photo goes to Groq, an AI service that finds the pieces in it and describes each one.")
+        Note("The photo goes to our AI service, which finds the pieces in it and describes each one.")
     }
     FormCard {
         Heading("When a piece is put on the mannequin")
-        Note("A small copy of that piece's photo goes to Cloudflare, which draws it. This happens once for every piece in your closet.")
+        Note("A small copy of that piece's photo goes to our picture service, which draws it. This happens once for every top, bottom, dress and jacket. Shoes, bags, watches and accessories are not drawn.")
     }
     FormCard {
         Heading("When you create an outfit picture")
-        Note("Small copies of up to four of the chosen pieces go to Cloudflare, which draws the whole look.")
+        Note("Small copies of up to four of the chosen pieces go to our picture service, which draws the whole look.")
     }
     FormCard {
         Heading("When you use Outfit check")
-        Note("The photo you choose goes to Groq, but only after you agree. Our server does not keep it.")
+        Note("The photo you choose goes to our AI service, but only after you agree. Our server does not keep it.")
     }
     FormCard {
         Heading("Without photos")
-        Note("For outfit suggestions, Groq receives the description of your clothes and your style profile. If you allow location, your position is sent to Open-Meteo to get the weather.")
+        Note("For outfit suggestions, our AI service receives the description of your clothes and your style profile. If you allow location, your position is sent to a weather service to get the forecast.")
     }
 }
 

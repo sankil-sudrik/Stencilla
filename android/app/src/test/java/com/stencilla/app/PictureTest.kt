@@ -2,6 +2,9 @@ package com.stencilla.app
 
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.backupJson
+import com.stencilla.app.data.repository.descriptionAfter
+import com.stencilla.app.data.repository.details
+import com.stencilla.app.data.repository.goesOnMannequin
 import com.stencilla.app.data.repository.mainPiecesFirst
 import com.stencilla.app.data.repository.pictureText
 import com.stencilla.app.data.repository.sharePhotos
@@ -30,7 +33,33 @@ class PictureTest {
         assertEquals("navy, relaxed fit, t-shirt. Crew neck.", tee.pictureText(hasPhoto = true))
         assertEquals("navy in color #1F2A44, relaxed fit, t-shirt. Crew neck.", tee.pictureText(hasPhoto = false))
         assertEquals("clothing item", piece(null).pictureText(true))
-        assertEquals(600, tee.copy(aiImageDescription = "x".repeat(900)).pictureText(true).length)
+        assertEquals(300, tee.copy(aiImageDescription = "x".repeat(900)).pictureText(true).length)
+    }
+
+    @Test
+    fun `the picture is drawn from whole details, as many as fit`() {
+        val shirt = piece("top").copy(colorPrimary = "white", aiImageDescription = "Style: oxford shirt\nNeckline: button-down collar\nHem: \nClosure: 7 white buttons")
+        assertEquals("white, top. Style: oxford shirt; Neckline: button-down collar; Closure: 7 white buttons", shirt.pictureText(true))
+        assertEquals("white, top. Style: oxford shirt", shirt.pictureText(true, limit = 40))
+        assertEquals("white, top", shirt.pictureText(true, limit = 5))
+        assertEquals("Style: oxford shirt", shirt.copy(colorPrimary = null, category = "", aiImageDescription = "Style: oxford shirt").pictureText(true))
+    }
+
+    @Test
+    fun `a correction drops only the details it contradicts`() {
+        val shirt = piece("top").copy(colorPrimary = "white", material = "cotton", aiImageDescription = "Style: oxford shirt\nColours: white\nFabric: oxford weave\nSleeves: long")
+        assertEquals("Style: oxford shirt\nColours: white\nSleeves: long", shirt.copy(material = "linen").descriptionAfter(shirt))
+        assertEquals("Style: oxford shirt\nFabric: oxford weave\nSleeves: long", shirt.copy(colorPrimary = "cream").descriptionAfter(shirt))
+        assertEquals(shirt.aiImageDescription, shirt.copy(season = "summer").descriptionAfter(shirt))
+        val old = shirt.copy(aiImageDescription = "White oxford shirt with a button-down collar.")
+        assertEquals(emptyList<Any>(), old.details())
+        assertEquals(null, old.copy(material = "linen").descriptionAfter(old))
+    }
+
+    @Test
+    fun `only clothes go on the mannequin`() {
+        assertEquals(listOf("top", "bottom", "dress", "outerwear"),
+            listOf("top", "shoes", "bottom", "watch", "dress", "bag", "outerwear", "jewelry", null).filter { piece(it).goesOnMannequin })
     }
 
     @Test

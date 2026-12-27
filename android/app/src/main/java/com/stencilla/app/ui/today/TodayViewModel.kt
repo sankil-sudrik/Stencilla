@@ -37,7 +37,7 @@ data class TodayUiState(
     val error: String? = null,
 ) {
     /** The newest look that can still be shown: its clothes may have been deleted since. */
-    val look: OutfitLook? get() = looks.firstOrNull { it.picture != null || it.pieces.isNotEmpty() }
+    val look: OutfitLook? get() = looks.firstOrNull { it.canBeShown }
 }
 
 @HiltViewModel

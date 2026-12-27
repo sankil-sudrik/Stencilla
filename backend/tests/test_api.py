@@ -92,9 +92,24 @@ def test_clothing_tags_are_matched_to_the_app_choices():
     assert (one_colour["color_primary"], one_colour["color_secondary"], one_colour["color_secondary_hex"]) == ("turquoise", None, None)
 
 
+def test_details_become_one_line_each():
+    details = {
+        "style": "mid-wash mom jeans", "closure": {"type": "zip fly", "button": "1 copper button"}, "pockets": ["2 front", "2 back"],
+        "distressing": "None", "lining": None, "hem": "not visible", "print": "", "leg_shape": "tapered\n to the ankle", "stretch": True,
+    }
+    assert groq_service._describe(details) == (
+        "Style: mid-wash mom jeans\nClosure: zip fly, 1 copper button\nPockets: 2 front, 2 back\nLeg shape: tapered to the ankle"
+    )
+    assert groq_service._describe("Plain white shirt") == "Plain white shirt"
+    assert [groq_service._describe(nothing) for nothing in (None, {}, [], {"hem": None}, 3 > 2)] == [None] * 5
+    long = groq_service._describe({f"part {i}": "x" * 500 for i in range(20)})
+    assert len(long) <= groq_service.MAX_DESCRIPTION and all(len(line) > 200 for line in long.split("\n"))  # no half lines
+
+
 def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
     reply = {"pieces": [
-        {"category": "Top", "subcategory": "polo", "color_primary": "Navy blue", "box": [120, 80.4, 860, 520]},
+        {"category": "Top", "subcategory": "polo", "color_primary": "Navy blue", "box": [120, 80.4, 860, 520],
+         "details": {"neckline": "ribbed polo collar", "closure": "3 white buttons"}},
         {"category": "bottom", "color_primary": "grey", "box": [200, 500, 210, 990]},  # too narrow to cut out
         {"category": "shoes", "box": [0, 0, 1500, 900]}, "not a piece",
     ]}
@@ -108,6 +123,7 @@ def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
     photo = {"image": ("a.jpg", JPEG, "image/jpeg")}
     pieces = client.post("/wardrobe/pieces", files=photo, headers=auth).json()["pieces"]
     assert [(p["category"], p["box"]) for p in pieces] == [("top", [120, 80, 860, 520]), ("bottom", None), ("shoes", None)]
+    assert [p["ai_image_description"] for p in pieces] == ["Neckline: ribbed polo collar\nClosure: 3 white buttons", None, None]
     main = client.post("/wardrobe/tag", files=photo, headers=auth).json()  # what app versions up to 6 ask
     assert (main["subcategory"], main["color_primary"]) == ("polo", "navy") and "box" not in main
     reply["pieces"] = []
@@ -256,10 +272,10 @@ def test_outfit_picture(client, auth, monkeypatch):
     r = client.post("/outfits/image", data=LOOK, files=photo, headers=auth)
     assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
     assert "/accounts/acc/ai/run/" in sent["url"] and b"input_image_0" in sent["body"]
-    assert b"top (the one in the first reference image): white shirt\n" in sent["body"] and b"shoes: black boots\n" in sent["body"]
+    assert b"top (the one in the first reference image): white shirt\n" in sent["body"] and b"shoes: black boots\r\n" in sent["body"]
     together = {"slots": json.dumps([{**slot, "photo": 0} for slot in json.loads(LOOK["slots"])])}
     assert client.post("/outfits/image", data=together, files=photo, headers=auth).status_code == 200
-    assert b"shoes (the one in the first reference image, piece 2 of 2 from left to right): black boots\n" in sent["body"]
+    assert b"shoes (the one in the first reference image, piece 2 of 2 from left to right): black boots\r\n" in sent["body"]
 
     cloudflare(429, {"errors": [{"message": "you have used up your daily free allocation of 10,000 neurons"}]})
     assert client.post("/outfits/image", data=LOOK, files=photo, headers=auth).status_code == 429

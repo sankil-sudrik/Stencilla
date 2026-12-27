@@ -34,9 +34,9 @@ private val QUESTIONS = listOf(
     "Can one photo hold several clothes?" to
         "Yes. The AI finds each piece, also on a person wearing them, and asks which ones to add. If a piece looks like one you already have, it asks about that too.",
     "Why is a piece not on the mannequin yet?" to
-        "Pieces are drawn one after the other while the app is open. Until then you see the photo. When the pictures for today are used up, the rest follow the next day.",
+        "Clothes are drawn one after the other while the app is open. Until then you see the photo. When the pictures for today are used up, the rest follow the next day. Shoes, bags, watches and other accessories are never drawn.",
     "The mannequin picture looks wrong" to
-        "Open the piece in Closet and correct its details if needed, then tap Draw again.",
+        "Open the piece in Closet, check the lines under Details from the photo and correct what is wrong, then tap Draw again.",
     "How do I delete my data?" to
         "Profile, Account, Delete account and all data. That removes everything on our server and on this phone.",
 )
@@ -45,7 +45,7 @@ private val PHOTO_TIPS = listOf(
     "One piece laid flat or on a hanger gives the most exact result.",
     "For several at once, lay them side by side or photograph the whole person.",
     "Daylight and a plain background give the truest colour.",
-    "Show the whole piece, also the sleeves and the hem.",
+    "Show the whole piece, also the sleeves and the hem, and close enough to see the buttons and the fabric.",
     "Photograph shoes as a pair, from the side.",
 )
 

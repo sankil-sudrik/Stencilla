@@ -20,7 +20,7 @@ data class PlannerUiState(
     val upcomingEvents: List<PlannerEventEntity> = emptyList(),
     /** The closet by item id. */
     val pieces: Map<String, ClothingItemEntity> = emptyMap(),
-    /** Outfits that have a full-look picture, newest first. */
+    /** Outfits that can still be shown, newest first. */
     val looks: List<OutfitLook> = emptyList(),
     val isLoading: Boolean = false,
     val outfitPlanningEventId: Int? = null,
@@ -46,7 +46,7 @@ class PlannerViewModel @Inject constructor(
         }
         viewModelScope.launch { repo.observePieces().collect { pieces -> _uiState.update { it.copy(pieces = pieces) } } }
         viewModelScope.launch {
-            outfitRepo.observeLooks().collect { all -> _uiState.update { it.copy(looks = all.filter { look -> look.picture != null }) } }
+            outfitRepo.observeLooks().collect { all -> _uiState.update { it.copy(looks = all.filter { look -> look.canBeShown }) } }
         }
         viewModelScope.launch { repo.sync() }
     }

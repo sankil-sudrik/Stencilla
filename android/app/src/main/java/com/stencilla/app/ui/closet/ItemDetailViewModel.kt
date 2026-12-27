@@ -1,12 +1,19 @@
 package com.stencilla.app.ui.closet
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.MannequinRepository
 import com.stencilla.app.data.repository.WardrobeRepository
+import com.stencilla.app.data.repository.asDescription
+import com.stencilla.app.data.repository.descriptionAfter
+import com.stencilla.app.data.repository.details
+import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +25,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ItemDetailViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     savedState: SavedStateHandle,
     private val repository: WardrobeRepository,
     private val mannequins: MannequinRepository,
@@ -57,16 +65,38 @@ class ItemDetailViewModel @Inject constructor(
         viewModelScope.launch { withContext(NonCancellable) { repository.updateItem(changed) } }
     }
 
-    /** A corrected detail also answers the AI's question, and the AI's own description no longer fits. */
-    fun editTags(change: ClothingItemEntity.() -> ClothingItemEntity) = edit {
-        val changed = change()
-        changed.copy(
-            needsClarification = false, clarificationQuestion = null,
-            aiImageDescription = aiImageDescription.takeIf { changed.looks() == looks() },
-        )
+    /** Whether the AI is looking at the photo again, and what went wrong. */
+    data class Reading(val busy: Boolean = false, val error: String? = null)
+
+    private val _reading = MutableStateFlow(Reading())
+    val reading: StateFlow<Reading> = _reading.asStateFlow()
+
+    fun readDetails() {
+        val item = _item.value ?: return
+        if (_reading.value.busy) return
+        _reading.value = Reading(busy = true)
+        viewModelScope.launch {
+            _reading.value = try {
+                val read = repository.readDetails(context, item)
+                edit { copy(aiImageDescription = read) }
+                Reading()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Reading(error = ApiErrorParser.messageFor(e))
+            }
+        }
     }
 
-    private fun ClothingItemEntity.looks() = listOf(category, subcategory, colorPrimary, colorSecondary, pattern, material, fit)
+    fun editDetail(index: Int, value: String) = edit {
+        copy(aiImageDescription = details().mapIndexed { i, line -> if (i == index) line.first to value.replace('\n', ' ').take(200) else line }.asDescription())
+    }
+
+    /** A corrected tag also answers the AI's question, and drops the details that it contradicts. */
+    fun editTags(change: ClothingItemEntity.() -> ClothingItemEntity) = edit {
+        val changed = change()
+        changed.copy(needsClarification = false, clarificationQuestion = null, aiImageDescription = changed.descriptionAfter(this))
+    }
 
     fun delete(onDone: () -> Unit) {
         val item = _item.value ?: return

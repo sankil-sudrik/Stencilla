@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -30,7 +31,7 @@ import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Shows every piece in the closet on the mannequin: draws one picture after the other and keeps them on the phone. */
+/** Shows the clothes in the closet on the mannequin: draws one picture after the other and keeps them on the phone. */
 @Singleton
 class MannequinRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -46,6 +47,7 @@ class MannequinRepository @Inject constructor(
 
     /** Runs as long as the app is open. */
     suspend fun drawAll() = withContext(Dispatchers.IO) {
+        launch { dao.observeAll().collect { items -> items.forEach { showRightPicture(it) } } }
         dao.observeAll().conflate().collect {
             while (true) {
                 val waiting = dao.getAll().filter(::needsPicture)
@@ -62,9 +64,16 @@ class MannequinRepository @Inject constructor(
         }
     }
 
+    /** Once there is a mannequin picture it is the only one shown, but never for accessories, which older versions drew too. */
+    private suspend fun showRightPicture(item: ClothingItemEntity) {
+        val worn = File(ImageFileUtil.originalPath(item.localImagePath) + WORN)
+        val right = if (!item.goesOnMannequin) ImageFileUtil.piecePhoto(item.localImagePath) else if (worn.exists()) worn else return
+        if (right.path != item.localImagePath) dao.setPhoto(item.id, right.path)
+    }
+
     private fun needsPicture(item: ClothingItemEntity): Boolean {
         val photo = ImageFileUtil.originalPath(item.localImagePath)
-        return !File(photo + WORN).exists() && File(photo).exists() && (_state.value.failures[item.id] ?: 0) < MAX_FAILURES
+        return item.goesOnMannequin && !File(photo + WORN).exists() && File(photo).exists() && (_state.value.failures[item.id] ?: 0) < MAX_FAILURES
     }
 
     /** Returns how long to wait before the next one. */
@@ -93,7 +102,7 @@ class MannequinRepository @Inject constructor(
         val piece = ImageFileUtil.piecePhoto(item.localImagePath)
         val images = listOf(ImageFileUtil.smallJpeg(context, piece, PHOTO_SIZE), ImageFileUtil.crop(context, piece, closeUp(item.category), PHOTO_SIZE))
             .map { ImageFileUtil.jpegPart("images", it ?: error("A clothing photo could not be opened.")) }
-        val slot = PictureSlotDto(item.category?.take(20)?.ifBlank { null } ?: "accessory", item.pictureText(hasPhoto = true), 0)
+        val slot = PictureSlotDto(item.category?.take(20)?.ifBlank { null } ?: "accessory", item.pictureText(hasPhoto = true, limit = MAX_TEXT), 0)
         val bytes = api.createOutfitPicture(Json.encodeToString(listOf(slot)).toRequestBody("text/plain".toMediaType()), images).use { it.bytes() }
 
         val worn = File(ImageFileUtil.originalPath(item.localImagePath) + WORN)
@@ -106,7 +115,6 @@ class MannequinRepository @Inject constructor(
     /** Where the fabric shows best, in thousandths of the picture. */
     private fun closeUp(category: String?) = when (category) {
         "bottom" -> listOf(120, 200, 500, 550)   // one leg, not the gap between them
-        "shoes", "bag", "accessory" -> listOf(275, 300, 725, 700)
         else -> listOf(275, 220, 725, 620)
     }
 
@@ -120,6 +128,7 @@ class MannequinRepository @Inject constructor(
     companion object {
         const val MAX_FAILURES = 3
         private const val CUT_TIME = 120_000L
+        private const val MAX_TEXT = 1400   // the server takes 1500
         private const val PHOTO_SIZE = 500   // the picture model only accepts photos smaller than 512x512
     }
 }

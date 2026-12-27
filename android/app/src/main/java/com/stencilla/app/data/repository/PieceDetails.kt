@@ -1,0 +1,28 @@
+package com.stencilla.app.data.repository
+
+import com.stencilla.app.data.local.db.ClothingItemEntity
+
+private val WORN = setOf("top", "bottom", "dress", "outerwear")
+
+/** Clothes are shown on the mannequin. Shoes, bags, watches and other accessories stay as photographed. */
+val ClothingItemEntity.goesOnMannequin: Boolean get() = category in WORN
+
+private val DETAIL = Regex("([A-Z][A-Za-z ]{1,24}):(.*)")
+
+/** What the AI saw on a piece, such as "Neckline" to "ribbed crew neck". Empty for the plain sentence that older pieces have. */
+fun ClothingItemEntity.details(): List<Pair<String, String>> =
+    aiImageDescription.orEmpty().lines().mapNotNull { DETAIL.matchEntire(it)?.destructured?.let { (label, value) -> label to value.removePrefix(" ") } }
+
+internal fun List<Pair<String, String>>.asDescription() = joinToString("\n") { (label, value) -> "$label: $value" }.ifEmpty { null }
+
+/** The description without what the owner's change from [before] contradicts. */
+internal fun ClothingItemEntity.descriptionAfter(before: ClothingItemEntity): String? {
+    fun changed(vararg tags: (ClothingItemEntity) -> String?) = tags.any { it(this) != it(before) }
+    val wrong = setOfNotNull(
+        "Style".takeIf { changed({ it.category }, { it.subcategory }, { it.fit }) },
+        "Colours".takeIf { changed({ it.colorPrimary }, { it.colorSecondary }) },
+        "Pattern".takeIf { changed({ it.pattern }) },
+        "Fabric".takeIf { changed({ it.material }) },
+    )
+    return if (wrong.isEmpty()) aiImageDescription else details().filter { it.first !in wrong }.asDescription()
+}

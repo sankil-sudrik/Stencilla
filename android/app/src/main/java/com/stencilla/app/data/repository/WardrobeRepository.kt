@@ -105,6 +105,14 @@ class WardrobeRepository @Inject constructor(
     /** The piece in the closet that [piece] seems to be, if any. */
     suspend fun twinOf(piece: ClothingItemEntity): ClothingItemEntity? = dao.getAll().find { looksLikeSame(piece, it) }
 
+    /** Looks at the stored photo of [item] again: pieces from before version 8 were described in one short sentence. */
+    suspend fun readDetails(context: Context, item: ClothingItemEntity): String = withContext(Dispatchers.IO) {
+        val photo = ImageFileUtil.smallJpeg(context, File(ImageFileUtil.originalPath(item.localImagePath)), ImageFileUtil.STORED_SIZE)
+            ?: error("The photo of this piece could not be opened.")
+        val found = api.findPieces(ImageFileUtil.jpegPart("image", photo)).pieces
+        (found.find { it.category == item.category } ?: found.firstOrNull())?.aiImageDescription ?: error("No details could be read from this photo.")
+    }
+
     suspend fun getItem(id: String): ClothingItemEntity? = dao.getById(id)
 
     /** The photo is kept as stored: it may have been cut out since [item] was read. */
@@ -147,11 +155,11 @@ class WardrobeRepository @Inject constructor(
         return true
     }
 
-    /** The next version of the picture: on the mannequin, cut out, as photographed. Null when there is only one. */
+    /** The other picture of an accessory: cut out or as photographed. Null for clothes, which are shown on the mannequin. */
     fun nextPhoto(item: ClothingItemEntity): File? {
         val photo = ImageFileUtil.originalPath(item.localImagePath)
-        val versions = listOf(photo + WORN, photo + CUT, photo).map(::File).filter { it.length() > 0 }
-        return if (versions.size < 2) null else versions[(versions.indexOfFirst { it.path == item.localImagePath } + 1) % versions.size]
+        val versions = listOf(photo + CUT, photo).map(::File).filter { it.length() > 0 }
+        return if (item.goesOnMannequin || versions.size < 2) null else versions.first { it.path != item.localImagePath }
     }
 
     suspend fun setPhoto(id: String, photo: File) = dao.setPhoto(id, photo.path)
