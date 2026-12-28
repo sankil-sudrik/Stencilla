@@ -8,7 +8,7 @@ from app.db.session import get_db
 from app.models.closet import ClosetRecord
 from app.models.user import User
 
-MAX_RECORDS = 5000
+MAX_RECORDS = 3000
 Kind = Literal["item", "outfit", "feedback"]
 RecordId = Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{1,64}$")]
 router = APIRouter(prefix="/closet", tags=["closet"])
@@ -23,7 +23,7 @@ def list_records(user: User = Depends(get_current_user), db: Session = Depends(g
 @router.put("/{kind}/{record_id}", status_code=204)
 def save_record(
     kind: Kind, record_id: RecordId,
-    data: str = Form(max_length=20000),
+    data: str = Form(max_length=8000),
     user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     """Create or replace one record. A photo sent along by an older app is ignored: photos stay on the phone."""

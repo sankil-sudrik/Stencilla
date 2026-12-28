@@ -31,7 +31,7 @@ fun ColorBar(items: List<ClothingItemEntity>) {
     }
     Text(
         when {
-            lead == null -> "Add clothes and your colours show up here."
+            lead == null -> "Add pieces to your closet and your colours show up here."
             lead.piece.wearCount == 0 -> "Your colours, sized by how many pieces you have. Once you wear your looks, they follow your wears."
             else -> "Your colours, sized by how often you wear them. ${lead.name.replaceFirstChar { it.uppercase() }} leads with ${lead.weight} ${if (lead.weight == 1) "wear" else "wears"}."
         },

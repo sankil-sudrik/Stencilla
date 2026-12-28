@@ -74,6 +74,8 @@ fun ItemDetailScreen(onBack: () -> Unit, onAddPhoto: (String) -> Unit, viewModel
             Tags(item, viewModel::editTags)
             Details(item, viewModel)
             OwnerDetails(item, viewModel::edit)
+            // Changes are kept as they are made. This confirms them, redraws a corrected piece and closes the page.
+            InkButton("Save", { viewModel.save(); onBack() }, Modifier.fillMaxWidth())
             TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Remove from closet", fontSize = 13.sp, color = SColors.Error)
             }
@@ -213,7 +215,7 @@ private fun Details(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = 
     // The one sentence that older pieces have would be lost by adding a detail: those are read again first.
     if (details.isNotEmpty() || item.aiImageDescription == null && options.isNotEmpty()) {
         Text(
-            if (item.goesOnMannequin) "Tap a line to correct it, then tap \"Draw again\" under the picture." else "Tap a line to correct it.",
+            if (item.goesOnMannequin) "Tap a line to correct it. When you save, the mannequin picture is drawn again with your corrections." else "Tap a line to correct it.",
             fontSize = 12.sp, color = SColors.G3,
         )
         (details.keys - options.keys + options.keys).forEach { label ->

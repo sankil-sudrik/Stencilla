@@ -56,7 +56,7 @@ class DayLook(
     val detail get() = when {
         isPlanning -> null
         look != null -> plan.takeIf { it != look }
-        plan != null -> "Tap to choose the clothes"
+        plan != null -> "Tap to choose what to wear"
         else -> "Tap to add a plan"
     }
 }
@@ -102,7 +102,7 @@ private fun DayRow(day: DayLook, open: Boolean, onClick: () -> Unit) {
             }
         }
         if (day.hasLook) {
-            OutfitPicture(day.picture, day.pieces, null, Modifier.width(pictureWidth).fillMaxHeight(), inset = 4.dp, back = SColors.PlannerPhotoBg)
+            OutfitPicture(day.picture, day.pieces, null, Modifier.width(pictureWidth).fillMaxHeight(), inset = 4.dp, back = SColors.PhotoBg)
         }
     }
 }

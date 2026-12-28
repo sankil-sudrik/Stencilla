@@ -7,6 +7,7 @@ import base64
 import json
 import logging
 import re
+import time
 from collections.abc import Callable
 from itertools import zip_longest
 from typing import TypeVar
@@ -16,17 +17,28 @@ from app.core.config import settings
 T = TypeVar("T")
 logger = logging.getLogger(__name__)
 _client: Groq | None = None
+# The app gives up after 90 seconds: two tries and the pause between them must fit in that.
+TIMEOUT, MAX_PAUSE = 32, 15
 
 
 def _groq() -> Groq:
     global _client
     if _client is None:
-        _client = Groq(api_key=settings.GROQ_API_KEY)
+        _client = Groq(api_key=settings.GROQ_API_KEY, timeout=TIMEOUT, max_retries=0)  # twice() asks again
     return _client
 
 
 class AIServiceError(Exception):
     pass
+
+
+def _pause(error: Exception) -> float:
+    """Too many requests a minute: the service says how long to wait."""
+    response = getattr(error.__cause__, "response", None)
+    try:
+        return min(MAX_PAUSE, float(response.headers["retry-after"]))
+    except (AttributeError, KeyError, ValueError):
+        return 0
 
 
 def twice(what: str, ask: Callable[[], T]) -> T:
@@ -38,6 +50,7 @@ def twice(what: str, ask: Callable[[], T]) -> T:
             logger.warning("%s failed: %s: %s", what, type(exc).__name__, str(exc)[:300])
             if last_try:
                 raise AIServiceError(str(exc)) from exc
+            time.sleep(_pause(exc))
 
 
 def _extract_json(text: str) -> dict:
@@ -142,7 +155,7 @@ def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg", correction
         'Return ONLY valid JSON (no markdown, no explanation): {"pieces": [...]}, where each piece has these keys: '
         "box, category, subcategory, color_primary, color_primary_hex, color_secondary, color_secondary_hex, pattern, "
         "formality, season, material, fit, details. "
-        "box is [left, top, right, bottom] around the whole piece, as whole numbers from 0 to 1000 relative to the width and "
+        "box is [left, top, right, bottom] around the whole piece with every edge inside (sleeves, collar, hem, straps, laces, soles), rather too large than too small, as whole numbers from 0 to 1000 relative to the width and "
         "height of the photo. "
         "details is an object from which someone could make an exact copy of this piece without the photo. Look closely and "
         "give every key below that applies and is visible, in this order; leave out the others. Each value is a string of 2 "
@@ -292,6 +305,7 @@ Return ONLY valid JSON with keys:
 - alternatives: list of up to 2 alternative outfit options as {{item_ids, label, reason}}
 
 Skip items marked as unavailable, in the laundry or in need of repair unless no others exist.
+The fits the user prefers come first. When the profile has a body_shape, choose cuts that balance it: triangle: detail or structure on top, straight and darker below; inverted_triangle: plain top, fuller or lighter below; rectangle: layers or a defined waist; hourglass or trapezoid: pieces that follow the figure; oval: long clean lines, open layers, nothing tight at the waist. Praise the clothes, never comment on the user's body.
 In every text, name pieces by what they are and never by their id."""
 
     try:
@@ -341,6 +355,9 @@ def verify_outfit(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
         raise AIServiceError(str(exc)) from exc
 
 
+DEFAULT_TIP = "Add more versatile neutral pieces to unlock more outfit combinations."
+
+
 def generate_ai_wardrobe_suggestion(items: list[dict], style_goal: str | None, preferred_colors: str | None) -> str:
     """Generate a single actionable wardrobe insight sentence."""
     summary = "; ".join(_item_line(item) for item in items[:30])  # cap to keep tokens low
@@ -365,4 +382,4 @@ def generate_ai_wardrobe_suggestion(items: list[dict], style_goal: str | None, p
         )
         return (resp.choices[0].message.content or "Build a capsule wardrobe with 3-4 neutral base pieces.").strip()
     except Exception:
-        return "Add more versatile neutral pieces to unlock more outfit combinations."
+        return DEFAULT_TIP

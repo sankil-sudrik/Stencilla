@@ -3,22 +3,22 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 class UserRegister(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
-    full_name: str | None = None
+    password: str = Field(min_length=8, max_length=200)
+    full_name: str | None = Field(default=None, max_length=120)
 
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=200)
 
 
 class PasswordChange(BaseModel):
-    current_password: str
-    new_password: str = Field(min_length=8)
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
 
 
 class PasswordConfirm(BaseModel):
-    password: str
+    password: str = Field(max_length=200)
 
 
 class TokenResponse(BaseModel):
@@ -27,7 +27,7 @@ class TokenResponse(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    full_name: str | None = None
+    full_name: str | None = Field(default=None, max_length=120)
     age: int | None = None
     gender: str | None = None
     lifestyle: str | None = None
@@ -79,19 +79,4 @@ class ProfileUpdate(BaseModel):
 class ProfileResponse(ProfileUpdate):
     id: int
     email: EmailStr
-    model_config = {"from_attributes": True}
-
-
-class SettingsUpdate(BaseModel):
-    notification_outfit: bool | None = None
-    notification_planner: bool | None = None
-    notification_tips: bool | None = None
-    privacy_analytics: bool | None = None
-
-
-class SettingsResponse(BaseModel):
-    notification_outfit: bool
-    notification_planner: bool
-    notification_tips: bool
-    privacy_analytics: bool
     model_config = {"from_attributes": True}

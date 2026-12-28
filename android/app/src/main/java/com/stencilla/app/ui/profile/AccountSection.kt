@@ -118,7 +118,7 @@ private fun DeleteAccountDialog(state: AccountUiState, onConfirm: (String) -> Un
         title = { Text("Delete account?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("This permanently deletes your account with its plans, notes, clothes and outfits, and your clothing photos on this phone. It cannot be undone.")
+                Text("This permanently deletes your account with its plans, notes, closet and outfits, and your closet photos on this phone. It cannot be undone.")
                 PasswordField("Password", password) { password = it }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

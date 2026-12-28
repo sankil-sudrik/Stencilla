@@ -6,7 +6,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
-import android.provider.MediaStore.Images.Media
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
 import android.util.Log
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.StencillaDatabase
@@ -23,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,7 +32,8 @@ import javax.inject.Singleton
 internal fun photoKey(fileName: String) = fileName.substringBefore(' ').substringBefore('.')
 
 /**
- * Keeps a second copy of the photos in Pictures/Stencilla. Android deletes the app's own files with the app, but not these.
+ * Keeps a second copy of the user's own photos in Documents/Stencilla. Android deletes the app's own files with the app, but
+ * not these. They are not stored as pictures, so galleries do not list them.
  * An app only sees the copies it made itself, so a new installation has to be shown the folder once ([bringBack]).
  */
 @Singleton
@@ -54,9 +57,9 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
     private suspend fun copyBothWays(): Boolean {
         val photos = photos()
         if (!SUPPORTED) return photos.values.none { it.file.exists() }
+        var complete = leaveGallery(photos)
         val copies = copies()
-        var complete = true
-        for ((key, photo) in photos) {
+        for ((key, photo) in photos.filterKeys { it.startsWith(OWN_PHOTO) }) {
             try {
                 val copy = copies[key]
                 if (photo.file.exists()) { if (copy == null) copyOut(key, photo.file) }
@@ -64,6 +67,25 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 Log.w(TAG, "Could not copy a photo", error)
+                complete = false
+            }
+        }
+        return complete
+    }
+
+    /** Up to version 1.4.0 the copies were pictures in the gallery, the drawn ones too. False when one could not be moved. */
+    private suspend fun leaveGallery(photos: Map<String, Photo>): Boolean {
+        val copies = copies().keys.toMutableSet()
+        var complete = true
+        for ((key, picture) in listCopies(GALLERY, OLD_FOLDER)) {
+            try {
+                photos[key]?.takeIf { !it.file.exists() }?.let { copyIn(picture, it) }
+                // Also when it is not in this closet: it may belong to another account on this phone.
+                if (key.startsWith(OWN_PHOTO) && copies.add(key)) store(key) { checkNotNull(resolver.openInputStream(picture)) }
+                resolver.delete(picture, null, null)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Could not move a photo out of the gallery", error)
                 complete = false
             }
         }
@@ -82,7 +104,7 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
                     val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, folders.removeAt(0))
                     resolver.query(children, columns, null, null, null)?.use { row ->
                         while (row.moveToNext()) {
-                            if (row.getString(1) == FOLDER.substringAfter('/')) folders += row.getString(0)   // Pictures was opened instead
+                            if (row.getString(1) == FOLDER.substringAfter('/')) folders += row.getString(0)   // the folder above it was opened instead
                             val key = photoKey(row.getString(1))
                             val photo = wanted[key] ?: continue
                             val document = DocumentsContract.buildDocumentUriUsingTree(folder, row.getString(0))
@@ -94,7 +116,7 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
                 // Replace the old copies with ones this installation may delete. An old one goes only when its new one is there.
                 copyBothWays()
                 val copies = if (SUPPORTED) copies() else emptyMap()
-                old.filterKeys { it in copies }.values.forEach { DocumentsContract.deleteDocument(resolver, it) }
+                old.filterKeys { it in copies || !it.startsWith(OWN_PHOTO) }.values.forEach { DocumentsContract.deleteDocument(resolver, it) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 Log.w(TAG, "Could not finish reading the folder", error)
@@ -111,7 +133,7 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
         lock.withLock {
             file?.delete()
             if (SUPPORTED) try {
-                copies().filterKeys { it in keys }.values.forEach { resolver.delete(it, null, null) }
+                (listCopies() + listCopies(GALLERY, OLD_FOLDER)).forEach { (key, copy) -> if (key in keys) resolver.delete(copy, null, null) }
             } catch (error: Exception) {
                 Log.w(TAG, "Could not delete a copy", error)
             }
@@ -125,9 +147,11 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
             items.associate { "worn-${it.id}" to Photo(File(ImageFileUtil.originalPath(it.localImagePath) + ImageFileUtil.WORN), it) }
     }
 
-    private fun copies(): Map<String, Uri> = buildMap {
-        resolver.query(Media.EXTERNAL_CONTENT_URI, arrayOf(Media._ID, Media.DISPLAY_NAME), "${Media.RELATIVE_PATH} = ?", arrayOf("$FOLDER/"), null)
-            ?.use { row -> while (row.moveToNext()) put(photoKey(row.getString(1)), ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, row.getLong(0))) }
+    private fun copies() = listCopies().toMap()
+
+    private fun listCopies(collection: Uri = FILES, folder: String = FOLDER): List<Pair<String, Uri>> = buildList {
+        resolver.query(collection, arrayOf(MediaColumns._ID, MediaColumns.DISPLAY_NAME), "${MediaColumns.RELATIVE_PATH} = ?", arrayOf("$folder/"), null)
+            ?.use { row -> while (row.moveToNext()) add(photoKey(row.getString(1)) to ContentUris.withAppendedId(collection, row.getLong(0))) }
     }
 
     private suspend fun copyOut(key: String, photo: File) {
@@ -136,16 +160,20 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
             partial.writeBytes(small)
             check(partial.renameTo(photo)) { "Could not store a photo" }
         }
+        store(key) { photo.inputStream() }
+    }
+
+    private fun store(key: String, open: () -> InputStream) {
         val values = ContentValues().apply {
-            put(Media.DISPLAY_NAME, "$key.jpg")
-            put(Media.MIME_TYPE, "image/jpeg")
-            put(Media.RELATIVE_PATH, FOLDER)
-            put(Media.IS_PENDING, 1)
+            put(MediaColumns.DISPLAY_NAME, "$key.stencilla")   // with .jpg galleries would show it
+            put(MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(MediaColumns.RELATIVE_PATH, FOLDER)
+            put(MediaColumns.IS_PENDING, 1)
         }
-        val copy = checkNotNull(resolver.insert(Media.EXTERNAL_CONTENT_URI, values)) { "No access to Pictures" }
+        val copy = checkNotNull(resolver.insert(FILES, values)) { "No access to Documents" }
         try {
-            checkNotNull(resolver.openOutputStream(copy)).use { out -> photo.inputStream().use { it.copyTo(out) } }
-            resolver.update(copy, ContentValues().apply { put(Media.IS_PENDING, 0) }, null, null)
+            checkNotNull(resolver.openOutputStream(copy)).use { out -> open().use { it.copyTo(out) } }
+            resolver.update(copy, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (error: Exception) {
             resolver.delete(copy, null, null)
             throw error
@@ -166,13 +194,17 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
 
     companion object {
         private const val TAG = "PhotoFolder"
-        private const val FOLDER = "Pictures/Stencilla"
+        private const val FOLDER = "Documents/Stencilla"
+        private const val OLD_FOLDER = "Pictures/Stencilla"
+        private const val OWN_PHOTO = "item-"
+        private val FILES: Uri = MediaStore.Files.getContentUri("external")
+        private val GALLERY: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         private const val LARGE = 600_000L
 
         // shortcut: Android 8 and 9 need a storage permission for this folder, so there photos go with the app. Add it if those phones matter.
         private val SUPPORTED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
-        val WHERE = if (SUPPORTED) "Photos stay on this phone, also in Pictures, Stencilla. Keep that folder and you can bring them back after a reinstall."
+        val WHERE = if (SUPPORTED) "Your photos stay on this phone, with a copy in the folder Documents, Stencilla. Your gallery does not show them. Keep that folder and you can bring them back after a reinstall."
             else "Photos stay on this phone and are deleted together with the app."
 
         /** Where Android's folder picker opens. */

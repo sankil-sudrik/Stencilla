@@ -17,11 +17,19 @@ class SettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val KEY_THEME = stringPreferencesKey("theme")
+    private val KEY_FIGURE = stringPreferencesKey("figure")
 
     /** "system", "light" or "dark". Belongs to this phone, so it is not synced. */
     val themeFlow: Flow<String> = context.settingsStore.data.map { it[KEY_THEME] ?: "system" }
 
     suspend fun setTheme(theme: String) {
         context.settingsStore.edit { it[KEY_THEME] = theme }
+    }
+
+    /** Who wears the clothes in new pictures: "mannequin", "male" or "female". */
+    val figureFlow: Flow<String> = context.settingsStore.data.map { it[KEY_FIGURE] ?: "mannequin" }
+
+    suspend fun setFigure(figure: String) {
+        context.settingsStore.edit { it[KEY_FIGURE] = figure }
     }
 }

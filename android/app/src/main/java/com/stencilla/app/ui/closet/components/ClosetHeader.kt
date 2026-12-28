@@ -50,7 +50,7 @@ fun ClosetHeader(
         Row(Modifier.fillMaxWidth().padding(start = SSpace.ScreenH, end = SSpace.ScreenH, top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Closet", style = heading(36), color = SColors.G1, modifier = Modifier.weight(1f).semantics { heading() })
             InkIconButton(StencillaIcons.Search, "Search your closet", { searching = true })
-            InkIconButton(StencillaIcons.Plus, "Add clothes", onAddItem, Modifier.padding(start = 8.dp), filled = true)
+            InkIconButton(StencillaIcons.Plus, "Add a piece", onAddItem, Modifier.padding(start = 8.dp), filled = true)
         }
         if (searching || query.isNotEmpty()) SearchField(query, onQueryChange, onClose = { onQueryChange(""); searching = false })
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = SSpace.ScreenH), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

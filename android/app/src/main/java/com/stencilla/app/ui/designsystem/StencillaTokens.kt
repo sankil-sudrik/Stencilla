@@ -33,10 +33,8 @@ object SColors {
 
     // Closet tab
 
-    /** Behind photos of clothes: stays light in dark mode, or black clothes would vanish. */
-    val PhotoBg get() = tone(0xFFFFFFFF, 0xFFD9D9D4)
-    /** Behind pictures on the white Planner page. */
-    val PlannerPhotoBg get() = tone(0xFFEFEFED, 0xFFD9D9D4)
+    /** The backdrop of the studio pictures (backend/app/assets), so that every piece seems to stand in that studio, also in dark mode. */
+    val PhotoBg = Color(0xFFF4F1EA)
 
     // Image placeholders
     val Placeholder1 get() = tone(0xFFE9E9E5, 0xFF1F1F1E)

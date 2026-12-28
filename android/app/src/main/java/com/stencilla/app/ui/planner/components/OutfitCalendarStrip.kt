@@ -42,7 +42,7 @@ fun OutfitCalendarStrip(days: List<DayLook>, selected: LocalDate, onSelect: (Loc
                 OutfitPicture(
                     day.picture, day.pieces, null,
                     Modifier.width(60.dp).height(84.dp).then(if (isSelected) Modifier.border(2.dp, SColors.G1) else Modifier),
-                    inset = 5.dp, back = SColors.PlannerPhotoBg,
+                    inset = 5.dp, back = SColors.PhotoBg,
                 )
                 Text(
                     day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) + " " + day.date.dayOfMonth,

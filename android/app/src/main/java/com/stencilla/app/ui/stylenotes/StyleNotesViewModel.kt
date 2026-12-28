@@ -16,8 +16,9 @@ class StyleNotesViewModel @Inject constructor(
     private val repo: StyleNotesRepository,
 ) : ViewModel() {
 
-    val notes: StateFlow<List<StyleNoteEntity>> = repo.observeNotes()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** null until they have been read from the phone. */
+    val notes: StateFlow<List<StyleNoteEntity>?> = repo.observeNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch { repo.sync() }

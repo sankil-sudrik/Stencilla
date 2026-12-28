@@ -17,8 +17,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -32,6 +35,9 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** The server makes one picture at a time per person: a piece and a full look wait for each other. */
+internal val pictureTurn = Mutex()
+
 /** Shows the clothes in the closet on the mannequin: draws one picture after the other and keeps them on the phone. */
 @Singleton
 class MannequinRepository @Inject constructor(
@@ -39,6 +45,7 @@ class MannequinRepository @Inject constructor(
     private val api: ApiService,
     private val dao: ClothingItemDao,
     private val photos: PhotoFolder,
+    private val settings: SettingsRepository,
 ) {
     /** [usedUp]: no free pictures left for now. [failures]: how often a piece did not work since the app was opened. [redraws] tells the item page that a picture was removed. */
     data class State(val usedUp: Boolean = false, val failures: Map<String, Int> = emptyMap(), val redraws: Int = 0)
@@ -97,7 +104,7 @@ class MannequinRepository @Inject constructor(
                 _state.update { it.copy(usedUp = true) }
                 3_600_000
             }
-            code == 401 || code == 403 || error is UnknownHostException || error is ConnectException -> 60_000
+            code == 401 || code == 403 || code == 409 || error is UnknownHostException || error is ConnectException -> 60_000
             else -> {
                 _state.update { it.copy(failures = it.failures + (item.id to (it.failures[item.id] ?: 0) + 1)) }
                 15_000
@@ -110,9 +117,12 @@ class MannequinRepository @Inject constructor(
         val item = dao.getById(waiting.id) ?: return
         val piece = ImageFileUtil.piecePhoto(item.localImagePath)
         val images = listOf(ImageFileUtil.smallJpeg(context, piece, PHOTO_SIZE), ImageFileUtil.crop(context, piece, closeUp(item.category), PHOTO_SIZE))
-            .map { ImageFileUtil.jpegPart("images", it ?: error("A clothing photo could not be opened.")) }
+            .map { ImageFileUtil.jpegPart("images", it ?: error("A photo could not be opened.")) }
         val slot = PictureSlotDto(item.category?.take(20)?.ifBlank { null } ?: "accessory", item.pictureText(hasPhoto = true, limit = MAX_TEXT), 0)
-        val bytes = api.createOutfitPicture(Json.encodeToString(listOf(slot)).toRequestBody("text/plain".toMediaType()), images).use { it.bytes() }
+        val bytes = pictureTurn.withLock { api.createOutfitPicture(
+            Json.encodeToString(listOf(slot)).toRequestBody("text/plain".toMediaType()),
+            settings.figureFlow.first().toRequestBody("text/plain".toMediaType()), images,
+        ).use { it.bytes() } }
         if (item.id in outdated) return   // read again meanwhile: this shows the wrong design
 
         val worn = File(ImageFileUtil.originalPath(item.localImagePath) + WORN)
@@ -139,7 +149,7 @@ class MannequinRepository @Inject constructor(
     companion object {
         const val MAX_FAILURES = 3
         private const val CUT_TIME = 120_000L
-        private const val MAX_TEXT = 1400   // the server takes 1500
+        private const val MAX_TEXT = 1100   // with the server's own text this is about what the picture model reads
         private const val PHOTO_SIZE = 500   // the picture model only accepts photos smaller than 512x512
     }
 }

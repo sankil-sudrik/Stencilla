@@ -20,7 +20,7 @@ for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import inspect, text  # noqa: E402
 
-from app.api.routes import outfits, planner, wardrobe  # noqa: E402
+from app.api.routes import outfits, planner, stylenotes, wardrobe  # noqa: E402
 from app.core.config import Settings, settings  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import _ensure_columns, app  # noqa: E402
@@ -48,6 +48,8 @@ def auth(client):
 def test_health(client):
     assert client.get("/health").status_code == 200
     assert client.head("/health").status_code == 200
+    assert client.get("/health/db").json() == {"status": "ok"}
+    assert client.head("/health/db").status_code == 200
 
 
 def test_auth_rejects_bad_credentials(client, auth):
@@ -61,9 +63,8 @@ def test_register_rejects_short_password(client):
     assert client.post("/auth/register", json={"email": "s@example.com", "password": "123"}).status_code == 422
 
 
-def test_profile_and_settings_round_trip(client, auth):
+def test_profile_round_trip(client, auth):
     assert client.put("/users/me", json={"full_name": "Test", "age": 30}, headers=auth).json()["age"] == 30
-    assert client.put("/settings", json={"notification_tips": False}, headers=auth).json()["notification_tips"] is False
 
 
 def test_body_details_are_saved_checked_and_clearable(client, auth):
@@ -136,14 +137,14 @@ def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
     assert client.post("/wardrobe/pieces", files=photo, data={"correction": "x" * 601}, headers=auth).status_code == 422
     reply["pieces"] = []
     assert client.post("/wardrobe/pieces", files=photo, headers=auth).status_code == 502
-    assert client.post("/wardrobe/pieces", files=photo).status_code == 403
+    assert client.post("/wardrobe/pieces", files=photo).status_code == 401
 
 
 def test_one_piece_is_drawn_alone_on_the_mannequin(client, auth, monkeypatch):
     drawn = {}
 
-    def draw(slots, photos):
-        drawn.update(prompt=image_service.build_prompt(slots, len(photos)), photos=len(photos))
+    def draw(slots, photos, figure):
+        drawn.update(prompt=image_service.build_prompt(slots, len(photos), figure), photos=len(photos), view=image_service._view(slots))
         return JPEG
 
     monkeypatch.setattr(outfits, "generate_picture", draw)
@@ -151,8 +152,13 @@ def test_one_piece_is_drawn_alone_on_the_mannequin(client, auth, monkeypatch):
     for photo_index in (0, None):
         one = {"slots": json.dumps([{"slot": "bottom", "description": "blue jeans", "photo": photo_index}])}
         assert client.post("/outfits/image", data=one, files=[photo, photo], headers=auth).status_code == 200
-    assert drawn["photos"] == 2 and "from the waist to the feet" in drawn["prompt"] and "close-up of its fabric" in drawn["prompt"]
+    assert drawn["photos"] == 2 and drawn["view"] == "lower" and "faceless" in drawn["prompt"] and "close-up of its fabric" in drawn["prompt"]
+    assert "follow the description: the owner corrected it" in drawn["prompt"]
     assert client.post("/outfits/image", data=one, files=[photo] * 3, headers=auth).status_code == 400
+    # A person only when the user chose one, and always the same one.
+    assert client.post("/outfits/image", data={**one, "figure": "female"}, files=[photo], headers=auth).status_code == 200
+    assert "always the same woman" in drawn["prompt"] and "faceless" not in drawn["prompt"]
+    assert client.post("/outfits/image", data={**one, "figure": "cat"}, files=[photo], headers=auth).status_code == 422
 
 
 def test_every_profile_column_is_added_to_an_existing_database(client):
@@ -260,7 +266,7 @@ LOOK = {"slots": json.dumps([{"slot": "top", "description": "white shirt"}, {"sl
 
 def test_outfit_picture(client, auth, monkeypatch):
     photo = [("images", ("a.jpg", JPEG, "image/jpeg"))]
-    assert client.post("/outfits/image", data=LOOK, files=photo).status_code == 403  # signed in only
+    assert client.post("/outfits/image", data=LOOK, files=photo).status_code == 401  # signed in only
     assert client.post("/outfits/image", data=LOOK, headers=auth).status_code == 503  # not configured
     monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acc")
     monkeypatch.setattr(settings, "CLOUDFLARE_API_TOKEN", "tok")
@@ -279,11 +285,15 @@ def test_outfit_picture(client, auth, monkeypatch):
     cloudflare(200, {"success": True, "result": {"image": base64.b64encode(JPEG).decode()}})
     r = client.post("/outfits/image", data=LOOK, files=photo, headers=auth)
     assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
-    assert "/accounts/acc/ai/run/" in sent["url"] and b"input_image_0" in sent["body"]
-    assert b"top (the one in the first reference image): white shirt\n" in sent["body"] and b"shoes: black boots\r\n" in sent["body"]
+    assert "/accounts/acc/ai/run/" in sent["url"] and (image_service._STUDIO / "full.jpg").read_bytes() in sent["body"] and b"input_image_1" in sent["body"]
+    assert b"top (the one in the second reference image): white shirt\n" in sent["body"] and b"shoes: black boots\r\n" in sent["body"]
     together = {"slots": json.dumps([{**slot, "photo": 0} for slot in json.loads(LOOK["slots"])])}
     assert client.post("/outfits/image", data=together, files=photo, headers=auth).status_code == 200
-    assert b"shoes (the one in the first reference image, piece 2 of 2 from left to right): black boots\r\n" in sent["body"]
+    assert b"shoes (the one in the second reference image, piece 2 of 2 from left to right): black boots\r\n" in sent["body"]
+    # Older app versions send four photos: with the studio picture only three fit, the fourth piece is described.
+    four = {"slots": json.dumps([{"slot": s, "description": "x", "photo": n} for n, s in enumerate(("top", "bottom", "shoes", "bag"))])}
+    assert client.post("/outfits/image", data=four, files=photo * 4, headers=auth).status_code == 200
+    assert b"input_image_3" in sent["body"] and b"input_image_4" not in sent["body"] and b"- bag: x" in sent["body"]
 
     cloudflare(429, {"errors": [{"message": "you have used up your daily free allocation of 10,000 neurons"}]})
     assert client.post("/outfits/image", data=LOOK, files=photo, headers=auth).status_code == 429
@@ -372,7 +382,7 @@ def test_closet_backup_comes_back_and_stays_private(client, auth):
     assert client.get("/closet", headers=stranger).json() == []
     client.delete(url, headers=stranger)
     assert len(client.get("/closet", headers=auth).json()) == 1
-    assert client.get("/closet").status_code == 403
+    assert client.get("/closet").status_code == 401
 
     assert client.put("/closet/other/a", data={"data": "{}"}, headers=auth).status_code == 422
     assert client.put("/closet/item/a_b", data={"data": "{}"}, headers=auth).status_code == 422
@@ -397,3 +407,102 @@ def test_picture_failure_reason_is_logged_without_the_token(monkeypatch, caplog)
         image_service.generate_picture([("top", "navy tee", None)], [])
     assert "403 Authentication error" in caplog.text
     assert "secret-token" not in caplog.text
+
+
+JPEG = b"\xff\xd8\xff" + b"0" * 100
+
+
+def _picture(client, auth):
+    return client.post("/outfits/image", data={"slots": '[{"slot": "top", "description": "navy tee", "photo": 0}]'},
+                       files=[("images", ("a.jpg", JPEG, "image/jpeg"))], headers=auth)
+
+
+def _all_pictures_today():
+    with engine.connect() as conn:
+        return conn.execute(text("SELECT count FROM daily_usage WHERE user_id = 0 AND kind = 'picture'")).scalar() or 0
+
+
+def test_pictures_are_limited_per_person_and_for_everybody(client, auth, monkeypatch):
+    def fail(*_, **__):
+        raise groq_service.AIServiceError("no picture")
+
+    monkeypatch.setattr(settings, "PICTURES_PER_DAY", 2)
+    before = _all_pictures_today()
+    monkeypatch.setattr(outfits, "generate_picture", fail)
+    assert [_picture(client, auth).status_code for _ in range(3)] == [502] * 3  # a failed picture does not count
+    assert _all_pictures_today() == before
+    monkeypatch.setattr(outfits, "generate_picture", lambda *_, **__: JPEG)
+    assert [_picture(client, auth).status_code for _ in range(3)] == [200, 200, 429]
+    assert _all_pictures_today() == before + 2
+
+    _, other = _account(client)
+    monkeypatch.setattr(settings, "PICTURES_PER_DAY_TOTAL", before + 2)
+    assert _picture(client, other).status_code == 429
+    monkeypatch.setattr(settings, "PICTURES_PER_DAY_TOTAL", before + 3)
+    assert _picture(client, other).status_code == 200
+
+
+def test_one_picture_at_a_time_per_person(client, auth, monkeypatch):
+    me = client.get("/users/me", headers=auth).json()["email"]
+    with engine.connect() as conn:
+        my_id = conn.execute(text("SELECT id FROM users WHERE email = :e"), {"e": me}).scalar()
+    monkeypatch.setattr(outfits, "generate_picture", lambda *_, **__: JPEG)
+    monkeypatch.setattr(outfits, "MAX_WAIT", 0)
+    monkeypatch.setattr(outfits, "_drawing", {my_id})
+    assert _picture(client, auth).status_code == 409
+    assert outfits._drawing == {my_id}  # the refused request must not end the running one's turn
+    outfits._drawing.clear()
+    assert _picture(client, auth).status_code == 200
+    assert not outfits._drawing
+
+
+def test_scans_suggestions_and_sign_ups_are_limited(client, auth, monkeypatch):
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"slot": "top", "item_id": "a"}]})
+    monkeypatch.setattr(wardrobe, "find_pieces", lambda *_, **__: [])
+    monkeypatch.setattr(settings, "SUGGESTIONS_PER_DAY", 1)
+    monkeypatch.setattr(settings, "SCANS_PER_DAY", 1)
+    ask = {"occasion": "work", "wardrobe_items": [SHIRT]}
+    assert [client.post("/outfits/suggest", json=ask, headers=auth).status_code for _ in range(2)] == [200, 429]
+    scan = {"image": ("a.jpg", JPEG, "image/jpeg")}
+    assert client.post("/wardrobe/pieces", files=scan, headers=auth).status_code != 429
+    assert client.post("/wardrobe/pieces", files=scan, headers=auth).status_code == 429
+    monkeypatch.setattr(settings, "SIGN_UPS_PER_DAY", 1)
+    refused = client.post("/auth/register", json={"email": "late@example.com", "password": "correct-horse"})
+    assert refused.status_code == 429 and "tomorrow" in refused.json()["detail"]
+
+
+def test_too_much_data_is_refused(client, auth, monkeypatch):
+    post = lambda url, **body: client.post(url, json=body, headers=auth).status_code  # noqa: E731
+    assert post("/outfits/suggest", occasion="x" * 301, wardrobe_items=[SHIRT]) == 422
+    assert post("/outfits/suggest", occasion="work", wardrobe_items=[SHIRT] * 3001) == 422
+    assert post("/stylenotes", title="a", body="x" * 10001) == 422
+    huge = {"image": ("a.jpg", JPEG + b"0" * (12 * 1024 * 1024), "image/jpeg")}
+    assert client.post("/wardrobe/pieces", files=huge, headers=auth).status_code == 413
+    monkeypatch.setattr(planner, "MAX_EVENTS", 1)
+    monkeypatch.setattr(stylenotes, "MAX_NOTES", 1)
+    assert [post("/planner/events", title="a", event_date="2027-01-01") for _ in range(2)] == [201, 409]
+    assert [post("/stylenotes", title="a") for _ in range(2)] == [201, 409]
+
+
+def test_the_second_try_waits_as_long_as_the_service_asks(monkeypatch):
+    waits = []
+    monkeypatch.setattr(groq_service.time, "sleep", waits.append)
+
+    def refuse(after):
+        def ask():
+            cause = Exception("busy")
+            cause.response = httpx.Response(429, headers={"retry-after": after} if after else {})
+            raise groq_service.AIServiceError("busy") from cause
+        return ask
+
+    for after in ("4", "900", "soon", None):
+        with pytest.raises(groq_service.AIServiceError):
+            groq_service.twice("Test", refuse(after))
+    assert waits == [4, groq_service.MAX_PAUSE, 0, 0]
+
+
+def test_the_request_log_has_no_personal_data(client, auth, caplog):
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        client.delete("/closet/item/secret-id?query=red+dress", headers=auth)
+    line = next(r.getMessage() for r in caplog.records if "closet" in r.getMessage())
+    assert line.startswith("DELETE /closet/{kind}/{") and "secret" not in line and "dress" not in line

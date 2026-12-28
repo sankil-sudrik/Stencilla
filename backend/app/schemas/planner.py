@@ -1,17 +1,17 @@
 from pydantic import BaseModel, Field
-from app.schemas.outfit import WardrobeItemInput
+from app.schemas.outfit import MAX_ITEMS, WardrobeItemInput
 
 
 class StyleNoteCreate(BaseModel):
     title: str = Field(max_length=120)
-    body: str | None = None
-    tags: str | None = None   # comma-separated, e.g. "minimal,summer"
+    body: str | None = Field(default=None, max_length=10000)
+    tags: str | None = Field(default=None, max_length=300)   # comma-separated, e.g. "minimal,summer"
 
 
 class StyleNoteUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=120)
-    body: str | None = None
-    tags: str | None = None
+    body: str | None = Field(default=None, max_length=10000)
+    tags: str | None = Field(default=None, max_length=300)
 
 
 class StyleNoteResponse(BaseModel):
@@ -26,26 +26,26 @@ class StyleNoteResponse(BaseModel):
 
 class PlannerEventCreate(BaseModel):
     title: str = Field(max_length=200)
-    event_date: str   # YYYY-MM-DD
-    event_time: str | None = None   # HH:MM
-    occasion: str | None = None
-    dress_code: str | None = None
-    notes: str | None = None
-    planned_outfit_ids: str | None = None
+    event_date: str = Field(max_length=10)   # YYYY-MM-DD
+    event_time: str | None = Field(default=None, max_length=5)   # HH:MM
+    occasion: str | None = Field(default=None, max_length=60)
+    dress_code: str | None = Field(default=None, max_length=60)
+    notes: str | None = Field(default=None, max_length=5000)
+    planned_outfit_ids: str | None = Field(default=None, max_length=2000)
     is_trip: bool = False
-    trip_end_date: str | None = None
+    trip_end_date: str | None = Field(default=None, max_length=10)
 
 
 class PlannerEventUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=200)
-    event_date: str | None = None
-    event_time: str | None = None
-    occasion: str | None = None
-    dress_code: str | None = None
-    notes: str | None = None
-    planned_outfit_ids: str | None = None
+    event_date: str | None = Field(default=None, max_length=10)
+    event_time: str | None = Field(default=None, max_length=5)
+    occasion: str | None = Field(default=None, max_length=60)
+    dress_code: str | None = Field(default=None, max_length=60)
+    notes: str | None = Field(default=None, max_length=5000)
+    planned_outfit_ids: str | None = Field(default=None, max_length=2000)
     is_trip: bool | None = None
-    trip_end_date: str | None = None
+    trip_end_date: str | None = Field(default=None, max_length=10)
 
 
 class PlannerEventResponse(BaseModel):
@@ -66,7 +66,7 @@ class PlannerEventResponse(BaseModel):
 
 class OutfitForEventRequest(BaseModel):
     event_id: int
-    wardrobe_items: list[WardrobeItemInput]
+    wardrobe_items: list[WardrobeItemInput] = Field(max_length=MAX_ITEMS)
 
 
 class OutfitForEventResponse(BaseModel):

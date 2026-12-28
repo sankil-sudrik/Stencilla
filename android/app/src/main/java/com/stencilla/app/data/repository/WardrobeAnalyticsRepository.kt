@@ -33,17 +33,7 @@ class WardrobeAnalyticsRepository @Inject constructor(
         }
 
     suspend fun getAnalytics(): WardrobeAnalyticsResponseDto {
-        val items = clothingDao.getAll().filter { it.aiTagged }.map {
-            WardrobeItemInputDto(
-                id = it.id, category = it.category, subcategory = it.subcategory,
-                colorPrimary = it.colorPrimary, colorSecondary = it.colorSecondary,
-                pattern = it.pattern, formality = it.formality, season = it.season,
-                material = it.material, fit = it.fit, brand = it.brand,
-                size = it.size, condition = it.condition,
-                availability = it.availability, laundryState = it.laundryState,
-                repairNote = it.repairNote,
-            )
-        }
+        val items = buildItems()
         val outfitCount = try { outfitDao.getAll().size } catch (_: Exception) { 0 }
         return api.getWardrobeAnalytics(
             WardrobeAnalyticsRequestDto(
@@ -52,36 +42,5 @@ class WardrobeAnalyticsRepository @Inject constructor(
                 totalItems = items.size,
             )
         ).also { lastSuggestion = it.aiSuggestion }
-    }
-
-    suspend fun search(query: String): List<String> {
-        val items = clothingDao.getAll().filter { it.aiTagged }.map {
-            WardrobeItemInputDto(id = it.id, category = it.category, subcategory = it.subcategory,
-                colorPrimary = it.colorPrimary, colorSecondary = it.colorSecondary,
-                pattern = it.pattern, formality = it.formality, season = it.season,
-                material = it.material, fit = it.fit, brand = it.brand)
-        }
-        return api.searchWardrobe(
-            WardrobeAnalyticsRequestDto(items = items),
-            query = query,
-        ).itemIds
-    }
-
-    suspend fun filter(
-        category: String? = null,
-        formality: String? = null,
-        season: String? = null,
-        color: String? = null,
-    ): List<String> {
-        val items = clothingDao.getAll().filter { it.aiTagged }.map {
-            WardrobeItemInputDto(id = it.id, category = it.category, subcategory = it.subcategory,
-                colorPrimary = it.colorPrimary, colorSecondary = it.colorSecondary,
-                pattern = it.pattern, formality = it.formality, season = it.season,
-                material = it.material, fit = it.fit, brand = it.brand)
-        }
-        return api.filterWardrobe(
-            WardrobeAnalyticsRequestDto(items = items),
-            category = category, formality = formality, season = season, color = color,
-        ).itemIds
     }
 }

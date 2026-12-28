@@ -1,16 +1,22 @@
+import logging
+import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import inspect, text
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
 from app.api.routes import (
-    auth, closet, context, outfits, shopping, users,
-    verifier, wardrobe, stylenotes, planner, settings as settings_router,
+    auth, closet, outfits, users, verifier, wardrobe, stylenotes, planner,
 )
 from app.core.config import settings
-from app.db.session import Base, engine
+from app.db.session import Base, SessionLocal, engine, get_db
 from app.models import user  # noqa: F401
+from app.services import usage
+
+MAX_BODY = 11 * 1024 * 1024  # a 10 MB photo and its form
+logger = logging.getLogger("uvicorn.error")
 
 
 def _ensure_columns() -> None:
@@ -57,10 +63,14 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _ensure_columns()
     _lock_tables()
+    with SessionLocal() as db:
+        usage.clean_up(db)
     yield
 
 
-app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+# The list of all addresses is only for developers.
+_docs = {"openapi_url": None} if settings.RENDER else {}
+app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, max_body_size=MAX_BODY, **_docs)
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,6 +78,20 @@ app.add_middleware(
     allow_methods=[],
     allow_headers=[],
 )
+
+
+@app.middleware("http")
+async def log_request(request: Request, call_next):
+    """The address pattern, result and time; never who asked, ids or what was sent."""
+    start, status = time.perf_counter(), 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        path = getattr(request.scope.get("route"), "path", "(unknown address)")
+        if not path.startswith("/health"):
+            logger.info("%s %s %s %d ms", request.method, path, status, (time.perf_counter() - start) * 1000)
 
 
 # Postgres enforces column lengths and NOT NULL; report those as bad input, not a crash.
@@ -83,14 +107,22 @@ def health_check():
     return {"status": "ok", "app": settings.APP_NAME}
 
 
+@app.get("/health/db")
+@app.head("/health/db", include_in_schema=False)
+def database_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        logger.error("Database check failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="The database cannot be reached") from exc
+    return {"status": "ok"}
+
+
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(wardrobe.router)
 app.include_router(closet.router)
 app.include_router(outfits.router)
-app.include_router(context.router)
 app.include_router(verifier.router)
-app.include_router(shopping.router)
 app.include_router(stylenotes.router)
 app.include_router(planner.router)
-app.include_router(settings_router.router)

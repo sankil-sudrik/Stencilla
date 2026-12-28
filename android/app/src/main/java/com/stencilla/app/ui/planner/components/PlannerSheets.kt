@@ -20,6 +20,7 @@ import com.stencilla.app.data.local.db.PlannerEventEntity
 import com.stencilla.app.ui.components.OutfitPicture
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.designsystem.components.PageMessage
 import com.stencilla.app.ui.theme.heading
 import java.io.File
 import java.time.Instant
@@ -149,10 +150,7 @@ fun UpcomingPlansSheet(
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
         )
         if (events.isEmpty()) {
-            Text(
-                "No plans yet. Tap + to add one.", style = MaterialTheme.typography.bodyMedium, color = SColors.G3,
-                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 40.dp),
-            )
+            PageMessage("No plans yet", "Close this and tap + to plan an outfit for a day.")
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
             items(events, key = { it.id }) { event -> PlanRow(event, pictureOf(event), piecesOf(event), { onOpen(event) }, { onDelete(event) }) }

@@ -74,8 +74,10 @@ class AddItemViewModel @Inject constructor(
                 val item = photoFor?.let { wardrobeRepository.getItem(it) }
                 val found = wardrobeRepository.findPieces(context, uri, item?.category ?: current.category)
                     .map { FoundPiece(it, item ?: wardrobeRepository.twinOf(it)) }
+                    .sortedBy { it.twin != null }   // the new pieces first
                 _uiState.update { it.copy(isUploading = false, found = found) }
-                if (found.size == 1 && (item != null || found[0].twin == null)) add()   // nothing to ask
+                val only = found.singleOrNull()
+                if (only != null && (only.twin == null || item != null && item.category == only.item.category)) add()   // nothing to ask
             } catch (e: Exception) {
                 _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
             }

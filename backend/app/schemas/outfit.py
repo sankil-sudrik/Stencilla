@@ -1,35 +1,42 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+# Far above what the app sends; they only stop requests that are made to be expensive.
+Short = Annotated[str, StringConstraints(max_length=300)]
+Long = Annotated[str, StringConstraints(max_length=2000)]
+MAX_ITEMS = 3000
 
 
 class WardrobeItemInput(BaseModel):
-    id: str
-    category: str | None = None
-    subcategory: str | None = None
-    color_primary: str | None = None
-    color_secondary: str | None = None
-    pattern: str | None = None
-    formality: str | None = None
-    season: str | None = None
-    material: str | None = None
-    fit: str | None = None
-    brand: str | None = None
-    size: str | None = None
-    condition: str | None = None
-    availability: str | None = None
-    laundry_state: str | None = None
-    repair_note: str | None = None
+    id: Short
+    category: Short | None = None
+    subcategory: Short | None = None
+    color_primary: Short | None = None
+    color_secondary: Short | None = None
+    pattern: Short | None = None
+    formality: Short | None = None
+    season: Short | None = None
+    material: Short | None = None
+    fit: Short | None = None
+    brand: Short | None = None
+    size: Short | None = None
+    condition: Short | None = None
+    availability: Short | None = None
+    laundry_state: Short | None = None
+    repair_note: Long | None = None
 
 
 class OutfitRequest(BaseModel):
-    occasion: str
-    dress_code: str | None = None
-    wardrobe_items: list[WardrobeItemInput]
-    anchor_item_id: str | None = None
-    notes: str | None = None
+    occasion: Short
+    dress_code: Short | None = None
+    wardrobe_items: list[WardrobeItemInput] = Field(max_length=MAX_ITEMS)
+    anchor_item_id: Short | None = None
+    notes: Long | None = None
     weather_temp: float | None = None
-    weather_condition: str | None = None
-    calendar_event: str | None = None
-    preference_summary: str | None = None
+    weather_condition: Short | None = None
+    calendar_event: Short | None = None
+    preference_summary: Long | None = None
 
 
 class ShoppingSuggestion(BaseModel):
@@ -106,7 +113,7 @@ class OutfitVerificationResponse(BaseModel):
 
 # Wardrobe analytics (computed server-side from client-sent tag data)
 class WardrobeAnalyticsRequest(BaseModel):
-    items: list[WardrobeItemInput]
+    items: list[WardrobeItemInput] = Field(max_length=MAX_ITEMS)
     outfit_count: int = 0
     total_items: int = 0
 
@@ -135,9 +142,3 @@ class WardrobeAnalyticsResponse(BaseModel):
     category_breakdown: list[CategoryCount]
     smart_categories: list[SmartCategory]
     ai_suggestion: str            # One AI-generated insight sentence
-
-
-class AiSuggestionRequest(BaseModel):
-    items: list[WardrobeItemInput]
-    style_goal: str | None = None
-    preferred_colors: str | None = None

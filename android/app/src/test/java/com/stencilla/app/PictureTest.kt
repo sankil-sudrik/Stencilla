@@ -3,6 +3,7 @@ package com.stencilla.app
 import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.backupJson
+import com.stencilla.app.data.repository.correctedFrom
 import com.stencilla.app.data.repository.descriptionAfter
 import com.stencilla.app.data.repository.details
 import com.stencilla.app.data.repository.goesOnMannequin
@@ -71,6 +72,17 @@ class PictureTest {
                 options.forEach { assertEquals(listOf(label to it.value), piece(category).withDetail(label, it.value).details()) }
             }
         }
+    }
+
+    @Test
+    fun `what the owner corrected comes first in the picture request`() {
+        val shirt = piece("top").copy(colorPrimary = "white", colorPrimaryHex = "#FFFFFF", pattern = "solid", aiImageDescription = "Neckline: crew neck\nSleeves: long")
+        val red = shirt.copy(colorPrimary = "red", colorPrimaryHex = null).correctedFrom(shirt).withDetail("Neckline", "v-neck")
+        assertEquals("Corrected by the owner: main colour red, neckline v-neck. red, solid, top. Sleeves: long", red.pictureText(true))
+        assertEquals("Main colour: red", red.withDetail("Neckline", "").corrections)
+        assertEquals("Main colour: navy", red.withDetail("Neckline", "").let { it.copy(colorPrimary = "navy").correctedFrom(it) }.corrections)
+        assertEquals(null, shirt.copy(season = "summer").correctedFrom(shirt).corrections)
+        assertTrue(red.withDetail("Neckline", "x".repeat(200)).withDetail("Hem", "y".repeat(200)).pictureText(true).length <= 300)
     }
 
     @Test

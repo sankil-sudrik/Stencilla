@@ -109,25 +109,3 @@ data class WardrobeAnalyticsResponseDto(
     @SerialName("smart_categories") val smartCategories: List<SmartCategoryDto>,
     @SerialName("ai_suggestion") val aiSuggestion: String,
 )
-
-// Settings
-@Serializable
-data class SettingsDto(
-    @SerialName("notification_outfit") val notificationOutfit: Boolean = true,
-    @SerialName("notification_planner") val notificationPlanner: Boolean = true,
-    @SerialName("notification_tips") val notificationTips: Boolean = true,
-    @SerialName("privacy_analytics") val privacyAnalytics: Boolean = true,
-)
-
-@Serializable
-data class WardrobeSearchResponseDto(
-    @SerialName("item_ids") val itemIds: List<String>,
-    val count: Int,
-)
-
-@Serializable
-data class WardrobeFilterResponseDto(
-    @SerialName("item_ids") val itemIds: List<String>,
-    val count: Int,
-    @SerialName("filter_applied") val filterApplied: Map<String, String?> = emptyMap(),
-)

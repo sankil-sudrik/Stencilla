@@ -56,11 +56,11 @@ class WardrobeRepository @Inject constructor(
                 emptyList()
             }
             val pieces = if (category == null) found else listOf(
-                found.find { it.category == category } ?: (found.firstOrNull() ?: ClothingTagResponse()).copy(category = category)
+                found.find { it.category == category } ?: (found.firstOrNull() ?: ClothingTagResponse()).let { it.copy(category = it.category ?: category) }
             )
             pieces.map { tags ->
                 val picture = File(source.parentFile, "${UUID.randomUUID()}.jpg").also(pictures::add)
-                picture.writeBytes(tags.box?.takeIf { found.size > 1 }?.let { ImageFileUtil.crop(context, source, it, ImageFileUtil.STORED_SIZE) } ?: photo)
+                picture.writeBytes(tags.box?.takeIf { found.size > 1 }?.let { ImageFileUtil.crop(context, source, it, ImageFileUtil.STORED_SIZE, ImageFileUtil.PIECE_MARGIN) } ?: photo)
                 ClothingItemEntity(
                     id = UUID.randomUUID().toString(),
                     localImagePath = picture.path,
@@ -187,19 +187,23 @@ internal fun ClothingItemEntity.withTags(tags: ClothingTagResponse) = copy(
     material = tags.material,
     fit = tags.fit,
     aiImageDescription = tags.aiImageDescription,
+    corrections = null,
     needsClarification = true,
     clarificationQuestion = tags.clarificationQuestion,
 )
 
 /** Goes by the details the AI saw, so it is only a reason to ask the user. */
 internal fun looksLikeSame(a: ClothingItemEntity, b: ClothingItemEntity): Boolean {
-    fun words(text: String?) = text.orEmpty().lowercase().replace("-", "").split(Regex("[^a-z]+")).filter { it.length > 2 }.toSet()
-    fun same(x: String?, y: String?) = x.orEmpty().trim().equals(y.orEmpty().trim(), ignoreCase = true)
+    // What it is comes last: "crew neck T-shirt", "slim joggers".
+    fun kind(text: String?) = text.orEmpty().lowercase().replace("-", "").split(Regex("[^a-z]+")).lastOrNull { it.length > 2 }?.trimEnd('s')
+    // What is not known is no reason to think of the same piece.
+    fun same(x: String?, y: String?) = !x.isNullOrBlank() && x.trim().equals(y?.trim(), ignoreCase = true)
     fun rgb(hex: String?) = hex?.removePrefix("#")?.takeIf { it.length == 6 }?.toIntOrNull(16)?.let { listOf(it shr 16, it shr 8 and 255, it and 255) }
     val colorA = rgb(a.colorPrimaryHex)
     val colorB = rgb(b.colorPrimaryHex)
-    val sameColor = (a.colorPrimary != null && same(a.colorPrimary, b.colorPrimary)) ||
-        (colorA != null && colorB != null && colorA.zip(colorB).all { (x, y) -> abs(x - y) <= 28 })
-    return same(a.category, b.category) && same(a.pattern, b.pattern) && sameColor &&
-        words(a.subcategory).intersect(words(b.subcategory)).isNotEmpty()
+    val sameName = same(a.colorPrimary, b.colorPrimary)
+    // Two photos of one piece differ in light; light blue and dark blue are both "blue".
+    val sameColor = if (colorA == null || colorB == null) sameName
+        else colorA.zip(colorB).all { (x, y) -> abs(x - y) <= if (sameName) 60 else 28 }
+    return same(a.category, b.category) && same(a.pattern, b.pattern) && sameColor && same(kind(a.subcategory), kind(b.subcategory))
 }

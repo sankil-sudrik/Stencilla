@@ -109,7 +109,7 @@ fun OutfitVerifierScreen(onBack: () -> Unit, viewModel: OutfitVerifierViewModel 
 }
 
 @Composable
-private fun Note(text: String) = Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = SColors.G2)
+private fun Note(text: String) = Text(text, fontSize = 13.sp, color = SColors.G2)
 
 @Composable
 private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

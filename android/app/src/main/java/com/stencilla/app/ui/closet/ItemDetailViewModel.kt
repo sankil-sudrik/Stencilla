@@ -8,7 +8,10 @@ import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.title
 import com.stencilla.app.data.repository.MannequinRepository
 import com.stencilla.app.data.repository.WardrobeRepository
+import com.stencilla.app.data.repository.correctedFrom
 import com.stencilla.app.data.repository.descriptionAfter
+import com.stencilla.app.data.repository.goesOnMannequin
+import com.stencilla.app.data.repository.pictureText
 import com.stencilla.app.data.repository.withDetail
 import com.stencilla.app.data.repository.withTags
 import com.stencilla.app.util.ApiErrorParser
@@ -35,8 +38,12 @@ class ItemDetailViewModel @Inject constructor(
     private val _item = MutableStateFlow<ClothingItemEntity?>(null)
     val item: StateFlow<ClothingItemEntity?> = _item.asStateFlow()
 
+    /** What the mannequin picture was drawn from, as far as this page knows. */
+    private var drawnFrom: String? = null
+
     init {
         val id: String = checkNotNull(savedState["itemId"])
+        viewModelScope.launch { drawnFrom = repository.getItem(id)?.pictureText(hasPhoto = true, limit = Int.MAX_VALUE) }
         viewModelScope.launch {
             // Only the photo is followed: it may be cut out while the page is open, and what is typed here must stay.
             repository.observeItems().collect { items ->
@@ -56,6 +63,7 @@ class ItemDetailViewModel @Inject constructor(
     val drawing = mannequins.state
 
     fun drawAgain(item: ClothingItemEntity) {
+        drawnFrom = item.pictureText(hasPhoto = true, limit = Int.MAX_VALUE)
         viewModelScope.launch { withContext(NonCancellable) { mannequins.drawAgain(item) } }
     }
 
@@ -84,6 +92,7 @@ class ItemDetailViewModel @Inject constructor(
         val tags = repository.readAgain(context, item, correction)
         val changed = (_item.value ?: item).withTags(tags)   // what was typed meanwhile stays
         _item.value = changed
+        drawnFrom = changed.pictureText(hasPhoto = true, limit = Int.MAX_VALUE)
         withContext(NonCancellable) {
             repository.updateItem(changed)
             mannequins.drawAgain(changed)   // also removes the wrong picture when it turns out to be an accessory
@@ -107,11 +116,18 @@ class ItemDetailViewModel @Inject constructor(
         }
     }
 
+    /** Confirms the piece. Its mannequin picture is drawn again only when something visible was corrected: free pictures are few. */
+    fun save() {
+        editTags { this }
+        val item = _item.value ?: return
+        if (item.goesOnMannequin && drawnFrom != null && item.pictureText(hasPhoto = true, limit = Int.MAX_VALUE) != drawnFrom) drawAgain(item)
+    }
+
     fun editDetail(label: String, value: String) = edit { withDetail(label, value) }
 
     /** A corrected tag also answers the AI's question, and drops the details that it contradicts. */
     fun editTags(change: ClothingItemEntity.() -> ClothingItemEntity) = edit {
-        val changed = change()
+        val changed = change().correctedFrom(this)
         changed.copy(needsClarification = false, clarificationQuestion = null, aiImageDescription = changed.descriptionAfter(this))
     }
 

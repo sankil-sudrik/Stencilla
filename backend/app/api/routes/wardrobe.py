@@ -1,13 +1,17 @@
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.api.routes.verifier import SIGS
+from app.core.config import settings
+from app.db.session import get_db
 from app.models.user import User
 from app.schemas.outfit import (
-    ClothingTagResponse, FoundPieces, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse, AiSuggestionRequest,
+    ClothingTagResponse, FoundPieces, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse,
 )
-from app.services.groq_service import AIServiceError, find_pieces, generate_ai_wardrobe_suggestion, twice
+from app.services.groq_service import DEFAULT_TIP, AIServiceError, find_pieces, generate_ai_wardrobe_suggestion, twice
 from app.services.wardrobe_analytics import compute_analytics, search_items, filter_items
+from app.services.usage import take, take_scan
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
@@ -17,7 +21,7 @@ router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 async def tag_pieces(
     image: UploadFile = File(...),
     correction: str | None = Form(None, max_length=600),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     """The tags of every piece in the photo and where it is. The photo is not stored."""
     image_bytes = await image.read(MAX_IMAGE_BYTES + 1)
@@ -29,6 +33,7 @@ async def tag_pieces(
     content_type = next((t for t, sigs in SIGS.items() if image_bytes.startswith(sigs)), None)
     if not content_type:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
+    await run_in_threadpool(take_scan, db, current_user.id)
     try:
         return await run_in_threadpool(twice, "Clothing recognition", lambda: FoundPieces(
             pieces=find_pieces(image_bytes, content_type=content_type, correction=correction)))
@@ -45,18 +50,16 @@ async def tag_item(found: FoundPieces = Depends(tag_pieces)):
 @router.post("/analytics", response_model=WardrobeAnalyticsResponse)
 def wardrobe_analytics(
     payload: WardrobeAnalyticsRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     """Compute wardrobe overview, smart categories, and top colors from client-sent tag data.
     Also returns an AI suggestion sentence. Nothing sent here is stored."""
     result = compute_analytics(payload)
-    # AI suggestion
-    suggestion = generate_ai_wardrobe_suggestion(
-        items=[i.model_dump() for i in payload.items],
-        style_goal=current_user.style_goal,
-        preferred_colors=current_user.preferred_colors,
-    )
-    result.ai_suggestion = suggestion
+    goal, colors = current_user.style_goal, current_user.preferred_colors
+    if take(db, current_user.id, "tip", settings.TIPS_PER_DAY):
+        result.ai_suggestion = generate_ai_wardrobe_suggestion([i.model_dump() for i in payload.items], goal, colors)
+    else:
+        result.ai_suggestion = DEFAULT_TIP
     return result
 
 
@@ -86,17 +89,3 @@ def wardrobe_filter(
     return {"item_ids": [i.id for i in matched], "count": len(matched), "filter_applied": {
         "category": category, "formality": formality, "season": season, "color": color,
     }}
-
-
-@router.post("/ai-suggestion")
-def ai_wardrobe_suggestion(
-    payload: AiSuggestionRequest,
-    current_user: User = Depends(get_current_user),
-):
-    """Get a single AI-generated wardrobe improvement tip."""
-    suggestion = generate_ai_wardrobe_suggestion(
-        items=[i.model_dump() for i in payload.items],
-        style_goal=payload.style_goal or current_user.style_goal,
-        preferred_colors=payload.preferred_colors or current_user.preferred_colors,
-    )
-    return {"suggestion": suggestion}

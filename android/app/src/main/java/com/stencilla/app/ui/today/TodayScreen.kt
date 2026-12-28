@@ -22,6 +22,7 @@ import com.stencilla.app.ui.designsystem.SSpace
 import com.stencilla.app.ui.designsystem.components.ActionStrip
 import com.stencilla.app.ui.designsystem.components.InkButton
 import com.stencilla.app.ui.designsystem.components.SectionHeader
+import com.stencilla.app.ui.designsystem.components.Skeleton
 import com.stencilla.app.ui.designsystem.components.StripAction
 import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.StencillaIcons
@@ -96,7 +97,7 @@ fun TodayContent(
     modifier: Modifier = Modifier,
 ) {
     val look = state.look
-    val name = look?.let { lookName(it.pieces, it.outfit.occasion) } ?: "No look yet"
+    val name = look?.let { lookName(it.pieces, it.outfit.occasion) } ?: if (state.isLoading) " " else "No look yet"
     val reason = state.stylistReply ?: state.outfitReasoning ?: look?.outfit?.reasoning
     val ideas = state.looks.filter { it != look }.take(6)
 
@@ -105,10 +106,14 @@ fun TodayContent(
         val band = (maxHeight - 390.dp).coerceIn(300.dp, 620.dp)
         LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { Header(state, name) }
+            if (state.isLoading) {   // nothing below the picture yet: its buttons depend on the look
+                item { Skeleton(Modifier.fillMaxWidth().height(band)) }
+                return@LazyColumn
+            }
             item {
                 if (look != null) LookBand(look, name, band)
                 else Text(
-                    "Add a few clothes to your closet, then tap Create outfit.", style = BodyText, color = SColors.G3, textAlign = TextAlign.Center,
+                    "Add a few pieces, also shoes and accessories, to your closet, then tap Create outfit.", style = BodyText, color = SColors.G3, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().background(SColors.Surface).padding(horizontal = 48.dp, vertical = band / 3),
                 )
             }

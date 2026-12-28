@@ -34,20 +34,23 @@ fun heading(size: Int) = TextStyle(
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
 )
 
+/** Relative to the letters, so that a text that only sets its size does not keep the wide lines of a larger one. */
+private val LINE = 1.3.em
+
 /** Running text and button labels. */
-val BodyText = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp)
+val BodyText = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = LINE)
 
 val StencillaTypography = Typography(
     headlineLarge  = heading(32),
     headlineMedium = heading(26),
     headlineSmall  = heading(22),
-    titleLarge     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp),
-    titleMedium    = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 17.sp, lineHeight = 24.sp),
-    titleSmall     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 15.sp, lineHeight = 22.sp),
-    bodyLarge      = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal,  fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal,  fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall      = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal,  fontSize = 12.sp, lineHeight = 18.sp),
-    labelLarge     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-    labelMedium    = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 12.sp),
-    labelSmall     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 11.sp),
+    titleLarge     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = LINE),
+    titleMedium    = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 17.sp, lineHeight = LINE),
+    titleSmall     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 15.sp, lineHeight = LINE),
+    bodyLarge      = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal,  fontSize = 16.sp, lineHeight = LINE),
+    bodyMedium     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal,  fontSize = 14.sp, lineHeight = LINE),
+    bodySmall      = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Normal,  fontSize = 12.sp, lineHeight = LINE),
+    labelLarge     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = LINE),
+    labelMedium    = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 12.sp, lineHeight = LINE),
+    labelSmall     = TextStyle(fontFamily = TextFont, fontWeight = FontWeight.Medium,  fontSize = 11.sp, lineHeight = LINE),
 )

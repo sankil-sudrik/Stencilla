@@ -25,6 +25,9 @@ class SettingsViewModel @Inject constructor(
     val theme: StateFlow<String> = settingsRepo.themeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
 
+    val figure: StateFlow<String> = settingsRepo.figureFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "mannequin")
+
     val backedUp: StateFlow<BackupProgress> = backup.progress
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BackupProgress())
 
@@ -33,6 +36,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setTheme(theme: String) {
         viewModelScope.launch { settingsRepo.setTheme(theme) }
+    }
+
+    fun setFigure(figure: String) {
+        viewModelScope.launch { settingsRepo.setFigure(figure) }
     }
 
     fun clearError() = _account.update { it.copy(error = null) }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -20,6 +19,9 @@ import com.stencilla.app.data.repository.OutfitRepository
 import com.stencilla.app.ui.components.OutfitPicture
 import com.stencilla.app.ui.components.SubPageHeader
 import com.stencilla.app.ui.designsystem.SColors
+import com.stencilla.app.ui.designsystem.components.InkButton
+import com.stencilla.app.ui.designsystem.components.ListSkeleton
+import com.stencilla.app.ui.designsystem.components.PageMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
@@ -34,21 +36,20 @@ class OutfitHistoryViewModel @Inject constructor(repo: OutfitRepository) : ViewM
 
 @Composable
 fun OutfitHistoryScreen(onBack: () -> Unit, viewModel: OutfitHistoryViewModel = hiltViewModel()) {
-    val looks by viewModel.looks.collectAsState(initial = emptyList())
+    val looks by viewModel.looks.collectAsState(initial = null)
     val fmt = remember { SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()) }
     Column(Modifier.fillMaxSize().background(SColors.BgPage).statusBarsPadding()) {
         SubPageHeader("Outfit ideas", onBack)
-        if (looks.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No outfits yet. Generate one from Today.", color = SColors.G3)
-            }
-        } else {
+        val shown = looks
+        if (shown == null) ListSkeleton(5)
+        else if (shown.isEmpty()) PageMessage("No outfits yet", "Every outfit made for you is kept here. Make the first one on the Today page.") { InkButton("Go back", onBack, outlined = true) }
+        else {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(looks, key = { it.outfit.id }) { (o, picture, pieces) ->
+                items(shown, key = { it.outfit.id }) { (o, picture, pieces) ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(SColors.Surface).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

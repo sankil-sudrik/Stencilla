@@ -53,7 +53,7 @@ fun LookDialog(title: String, picture: File?, pieces: List<ClothingItemEntity>, 
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutfitPicture(
                     picture, pieces, "Picture of the full outfit",
-                    Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(SShapes.Card), inset = 12.dp, back = SColors.PlannerPhotoBg,
+                    Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(SShapes.Card), inset = 12.dp, back = SColors.PhotoBg,
                 )
                 if (reason != null) Text(reason, modifier = Modifier.padding(top = 12.dp))
             }

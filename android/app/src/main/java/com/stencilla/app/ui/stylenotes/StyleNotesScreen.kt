@@ -25,6 +25,8 @@ import com.stencilla.app.ui.components.SubPageHeader
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SSpace
 import com.stencilla.app.ui.designsystem.components.InkButton
+import com.stencilla.app.ui.designsystem.components.ListSkeleton
+import com.stencilla.app.ui.designsystem.components.PageMessage
 import com.stencilla.app.ui.designsystem.components.InkIconButton
 import com.stencilla.app.ui.theme.*
 
@@ -41,33 +43,16 @@ fun StyleNotesScreen(
         SubPageHeader("Style notes", onBack) {
             InkIconButton(StencillaIcons.Plus, "Add note", { showAddSheet = true }, Modifier.padding(end = 12.dp), filled = true)
         }
-        if (notes.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        Icons.Outlined.StickyNote2, contentDescription = null,
-                        tint = StencillaLightGray, modifier = Modifier.size(64.dp),
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text("No style notes yet", style = MaterialTheme.typography.titleMedium, color = StencillaGray)
-                    Text(
-                        "Tap + to jot down outfit ideas, inspiration, or style rules.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = StencillaGray,
-                        modifier = Modifier.padding(top = 6.dp, start = 32.dp, end = 32.dp),
-                    )
-                }
-            }
-        } else {
+        val shown = notes
+        if (shown == null) ListSkeleton(5)
+        else if (shown.isEmpty()) PageMessage("No style notes yet", "Jot down outfit ideas, inspiration or your own style rules.") { InkButton("Add a note", { showAddSheet = true }) }
+        else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(notes, key = { it.id }) { note ->
+                items(shown, key = { it.id }) { note ->
                     StyleNoteCard(
                         note = note,
                         onClick = { editingNote = note },

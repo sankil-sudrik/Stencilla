@@ -12,6 +12,7 @@ from app.schemas.planner import (
 )
 
 router = APIRouter(prefix="/planner", tags=["planner"])
+MAX_EVENTS = 1000
 
 
 def _fmt(dt: datetime.datetime) -> str:
@@ -43,48 +44,14 @@ def list_events(
     return [_to_response(e) for e in events]
 
 
-@router.get("/events/upcoming", response_model=list[PlannerEventResponse])
-def upcoming_events(
-    days: int = Query(default=7, ge=1, le=30),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    today = datetime.date.today().isoformat()
-    limit_date = (datetime.date.today() + datetime.timedelta(days=days)).isoformat()
-    events = db.query(PlannerEvent).filter(
-        PlannerEvent.user_id == current_user.id,
-        PlannerEvent.event_date >= today,
-        PlannerEvent.event_date <= limit_date,
-    ).order_by(PlannerEvent.event_date.asc(), PlannerEvent.event_time.asc()).all()
-    return [_to_response(e) for e in events]
-
-
-@router.get("/calendar", response_model=list[PlannerEventResponse])
-def calendar_strip(
-    year: int = Query(...),
-    month: int = Query(..., ge=1, le=12),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Returns all events for a given month — used to populate the outfit calendar strip."""
-    from_date = f"{year:04d}-{month:02d}-01"
-    import calendar
-    last_day = calendar.monthrange(year, month)[1]
-    to_date = f"{year:04d}-{month:02d}-{last_day:02d}"
-    events = db.query(PlannerEvent).filter(
-        PlannerEvent.user_id == current_user.id,
-        PlannerEvent.event_date >= from_date,
-        PlannerEvent.event_date <= to_date,
-    ).order_by(PlannerEvent.event_date.asc()).all()
-    return [_to_response(e) for e in events]
-
-
 @router.post("/events", response_model=PlannerEventResponse, status_code=201)
 def create_event(
     payload: PlannerEventCreate,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if db.query(PlannerEvent).filter(PlannerEvent.user_id == current_user.id).count() >= MAX_EVENTS:
+        raise HTTPException(status_code=409, detail="Your planner is full. Delete some old events first.")
     event = PlannerEvent(
         user_id=current_user.id, title=payload.title, event_date=payload.event_date,
         event_time=payload.event_time, occasion=payload.occasion, dress_code=payload.dress_code,
@@ -145,8 +112,9 @@ def outfit_for_event(
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
 
+    user_id = current_user.id
     result = style_outfit(
-        current_user, payload.wardrobe_items, occasion=event.occasion or event.title, dress_code=event.dress_code,
+        db, current_user, payload.wardrobe_items, occasion=event.occasion or event.title, dress_code=event.dress_code,
         notes=event.notes, calendar_event=event.title,
     )
     try:
@@ -155,8 +123,8 @@ def outfit_for_event(
         raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
 
     # Save chosen outfit IDs back to the event so the calendar strip can show them
-    event.planned_outfit_ids = ",".join(chosen)
-    event.updated_at = datetime.datetime.now(datetime.timezone.utc)
+    db.query(PlannerEvent).filter(PlannerEvent.id == event_id, PlannerEvent.user_id == user_id).update(
+        {"planned_outfit_ids": ",".join(chosen), "updated_at": datetime.datetime.now(datetime.timezone.utc)})
     db.commit()
 
     return OutfitForEventResponse(

@@ -11,7 +11,7 @@ object ApiErrorParser {
             is HttpException -> {
                 val code = throwable.code()
                 when (code) {
-                    403, 429, 503 -> serverMessage(throwable) ?: general(code)
+                    403, 409, 429, 502, 503 -> serverMessage(throwable) ?: general(code)
                     else -> general(code)
                 }
             }
@@ -33,7 +33,7 @@ object ApiErrorParser {
         422 -> "Some values are not valid. Please check them."
         429 -> "Too many requests. Please wait a moment."
         500 -> "Server error. Please try again later."
-        502, 503 -> "Service unavailable. The server may be starting up — try again in 30 seconds."
+        502, 503 -> "This did not work just now. Please try again in a minute."
         else -> "Request failed ($code)."
     }
 

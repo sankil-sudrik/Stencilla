@@ -11,10 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -26,11 +24,11 @@ import com.stencilla.app.ui.designsystem.SSpace
 import com.stencilla.app.ui.designsystem.components.ActionStrip
 import com.stencilla.app.ui.designsystem.components.FigureStrip
 import com.stencilla.app.ui.designsystem.components.InkButton
+import com.stencilla.app.ui.designsystem.components.ListSkeleton
+import com.stencilla.app.ui.designsystem.components.PageMessage
 import com.stencilla.app.ui.designsystem.components.SectionHeader
 import com.stencilla.app.ui.designsystem.components.StripAction
-import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.StencillaIcons
-import com.stencilla.app.ui.theme.heading
 
 private val FILTERS = listOf("All", "Tops", "Bottoms", "Dresses", "Outers", "Shoes", "Bags", "Accessories")
 
@@ -62,7 +60,7 @@ fun ClosetScreen(
     val context = LocalContext.current
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         if (folder != null) viewModel.bringBackPhotos(folder) { found ->
-            Toast.makeText(context, if (found == 0) "No photos of your clothes in that folder. Open a piece to add its photo again." else "$found photos are back", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, if (found == 0) "No photos of your closet in that folder. Open a piece to add its photo again." else "$found photos are back", Toast.LENGTH_LONG).show()
         }
     }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,22 +81,24 @@ fun ClosetScreen(
         )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (missingPhotos > 0 && !restoring && !photosDismissed) item {
-                Message("Bring back your photos", "$missingPhotos ${if (missingPhotos == 1) "piece has" else "pieces have"} no photo. After a reinstall they are usually still in Pictures, Stencilla on this phone: open that folder and tap \"Use this folder\". If they are not there, open a piece and add its photo again.") {
+                PageMessage("Bring back your photos", "$missingPhotos ${if (missingPhotos == 1) "piece has" else "pieces have"} no photo. After a reinstall they are usually still on this phone in Documents, Stencilla (up to version 1.4.0 in Pictures, Stencilla): open that folder and tap \"Use this folder\". If they are not there, open a piece and add its photo again.") {
                     InkButton("Open the folder", { pickFolder.launch(PhotoFolder.PICKER_START) })
                     TextButton(onClick = { photosDismissed = true }) { Text("Not now", color = SColors.G2) }
                 }
             }
             when {
+                state.isLoadingItems -> item { ListSkeleton(3) }
                 state.allItems.isEmpty() && restoring -> item {
-                    Message("Getting your clothes…", "Looking for clothes saved in your account. This can take a minute.") { InkButton("Add clothes", onAddItem, outlined = true) }
+                    PageMessage("Getting your closet…", "Looking for pieces saved in your account. This can take a minute.") { InkButton("Add a piece", onAddItem, outlined = true) }
+                    ListSkeleton(2)
                 }
                 state.allItems.isEmpty() -> item {
-                    Message("Your closet is empty", "Photograph your first piece. Outfits are built from the clothes you add here.") {
-                        InkButton("Add clothes", onAddItem)
+                    PageMessage("Your closet is empty", "Photograph your first piece. Outfits are built from the clothes, shoes, watches and accessories you add here.") {
+                        InkButton("Add a piece", onAddItem)
                     }
                 }
                 state.filteredItems.isEmpty() -> item {
-                    Message("Nothing matches", "Try another word or filter.") { InkButton("Show everything", reset, outlined = true) }
+                    PageMessage("Nothing matches", "Try another word or filter.") { InkButton("Show everything", reset, outlined = true) }
                 }
                 else -> items(shelves, key = { it.name }) {
                     key(missingPhotos) {   // a photo that came back has the same path, so the pictures only reload when drawn anew
@@ -119,18 +119,6 @@ fun ClosetScreen(
             }
         }
         if (selected != null) SelectedPiece(selected, onOpen = { onOpenItem(selected.id) })
-    }
-}
-
-@Composable
-private fun Message(title: String, text: String, action: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = SSpace.ScreenH, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(title, style = heading(26), color = SColors.G1, textAlign = TextAlign.Center)
-        Text(text, style = BodyText, color = SColors.G3, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
-        action()
     }
 }
 

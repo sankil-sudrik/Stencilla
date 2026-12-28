@@ -21,6 +21,7 @@ import com.stencilla.app.ui.components.Field
 import com.stencilla.app.ui.components.FormCard
 import com.stencilla.app.ui.components.MultiChips
 import com.stencilla.app.ui.components.SaveButton
+import com.stencilla.app.ui.designsystem.components.Skeleton
 import com.stencilla.app.ui.designsystem.SColors
 
 /** First-run questions: only the five that change the first outfit most. Everything else waits in Profile. */
@@ -42,7 +43,7 @@ fun ProfileSetupScreen(onComplete: () -> Unit, viewModel: ProfileViewModel = hil
         }
         Text("Leave out any you like. You can change these and add more in Profile.", fontSize = 13.sp, color = SColors.G3)
         if (s.isLoading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = SColors.ProfileBrand)
+            repeat(4) { Skeleton(Modifier.fillMaxWidth().height(132.dp)) }
         } else {
             FormCard {
                 Field("Your name", p.fullName.orEmpty(), { v -> edit { copy(fullName = v.take(120)) } })

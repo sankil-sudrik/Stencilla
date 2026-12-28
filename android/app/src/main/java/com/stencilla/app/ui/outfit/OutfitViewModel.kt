@@ -111,7 +111,7 @@ class OutfitViewModel @Inject constructor(
         val state = _uiState.value
         val wardrobe = wardrobeItems.value
         if (wardrobe.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "Add some clothing photos first.") }
+            _uiState.update { it.copy(errorMessage = "Add some pieces to your closet first.") }
             return
         }
         _uiState.update { it.copy(isGenerating = true, errorMessage = null) }

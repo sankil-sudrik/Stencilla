@@ -19,9 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -41,9 +46,17 @@ import com.stencilla.app.ui.designsystem.pressable
 import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.StencillaIcons
 import com.stencilla.app.ui.theme.heading
+import com.stencilla.app.util.ImageFileUtil
 import java.io.File
 
-/** Clothes standing side by side on a plank. The chosen one is underlined. */
+/** Lets the sides and top of a mannequin picture melt into the backdrop: its own backdrop can be a shade off. */
+private fun Modifier.fadeIntoStudio() = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.1f to Color.Black, 0.9f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.06f to Color.Black), blendMode = BlendMode.DstIn)
+}
+
+/** Pieces side by side in one studio, standing on a plank. The chosen one is underlined. */
 @Composable
 fun Shelf(name: String, items: List<ClothingItemEntity>, height: Dp, selectedId: String?, onSelect: (ClothingItemEntity) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = SSpace.ScreenH)) {
@@ -59,7 +72,8 @@ fun Shelf(name: String, items: List<ClothingItemEntity>, height: Dp, selectedId:
                 val on = item.id == selectedId
                 Column(Modifier.widthIn(min = 44.dp).semantics { selected = on }.pressable(SShapes.Card, { onSelect(item) }), horizontalAlignment = Alignment.CenterHorizontally) {
                     AsyncImage(
-                        File(item.localImagePath), item.title, Modifier.height(height).widthIn(max = 190.dp).padding(bottom = 3.dp),
+                        File(item.localImagePath), item.title, Modifier.height(height).widthIn(max = 190.dp).padding(bottom = 3.dp)
+                            .then(if (item.localImagePath.endsWith(ImageFileUtil.WORN)) Modifier.fadeIntoStudio() else Modifier),
                         alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit,
                     )
                     Box(Modifier.height(3.dp).widthIn(min = 44.dp).background(if (on) SColors.Brand else Color.Transparent))

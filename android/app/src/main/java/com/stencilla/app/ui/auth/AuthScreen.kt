@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.stencilla.app.BuildConfig
 import com.stencilla.app.R
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
@@ -43,7 +44,7 @@ import com.stencilla.app.ui.theme.BodyText
 import com.stencilla.app.ui.theme.heading
 
 private val STEPS = listOf(
-    "Photograph your clothes" to "Colour, pattern and fabric are filled in for you.",
+    "Photograph what you wear" to "Clothes, shoes, watches, bags: colour, pattern and material are filled in for you.",
     "Ask for an outfit" to "From your own closet, to suit the weather.",
     "See it before you wear it" to "A picture of the full look, saved to your planner.",
 )
@@ -102,13 +103,17 @@ fun AuthScreen(
                 modifier = Modifier.padding(top = 32.dp).semantics { heading() },
             )
             Text(
-                if (isLogin) "Sign in to your closet and your plans." else "Free, and it takes a minute.",
+                when {
+                    BuildConfig.BETA -> "Beta for invited testers. Use the tester ID and password we sent you."
+                    isLogin -> "Sign in to your closet and your plans."
+                    else -> "Free, and it takes a minute."
+                },
                 style = BodyText, color = SColors.G3, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!isLogin) AuthField("Full name (optional)", fullName, { fullName = it })
-                AuthField("Email", email, { email = it }, KeyboardType.Email)
+                AuthField(if (BuildConfig.BETA) "Tester ID" else "Email", email, { email = it }, KeyboardType.Email)
                 AuthField(
                     if (isLogin) "Password" else "Password, 8 characters or more", password, { password = it },
                     KeyboardType.Password, hidden = !passwordVisible, onDone = submit,
@@ -132,7 +137,7 @@ fun AuthScreen(
                     submit, Modifier.fillMaxWidth().padding(top = 6.dp).alpha(if (filledIn) 1f else 0.4f),
                     enabled = filledIn && !uiState.isLoading,
                 )
-                InkButton(
+                if (!BuildConfig.BETA) InkButton(
                     if (isLogin) "New here? Create an account" else "I already have an account",
                     { isLogin = !isLogin; viewModel.clearError() }, Modifier.fillMaxWidth(), outlined = true, enabled = !uiState.isLoading,
                 )

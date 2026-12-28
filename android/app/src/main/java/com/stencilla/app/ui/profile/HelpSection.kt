@@ -18,25 +18,27 @@ import com.stencilla.app.ui.designsystem.components.InkButton
 
 private const val SUPPORT_MAIL = "stencilla.ai@gmail.com"
 
+private const val FEEDBACK_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSfjE5x5n1lcMFQsLM-PUkbpcOiOrZabUkrzZHQ8Gv8dPHs8bg/viewform"
+
 private val QUESTIONS = listOf(
     "How are outfits chosen?" to
-        "The AI stylist gets the details of the clothes in your closet, your style profile, the weather and the occasion, and picks pieces that go together. Clothes that are in the wash, lent out or need repair are left out.",
-    "What does the AI fill in when I add clothes?" to
+        "The AI stylist gets the details of everything in your closet, your style profile, the weather and the occasion, and picks pieces that go together. Those that are in the wash, lent out or need repair are left out.",
+    "What does the AI fill in when I add a piece?" to
         "Type, colours with their exact shade, pattern, material, fit, formality and season. Brand, size and price can't be seen in a photo, so you can add those yourself.",
     "The AI got a colour or a type wrong" to
-        "Open Closet, tap the piece, then tap the line that is wrong and choose the right one. It is saved straight away.",
+        "Open Closet, tap the piece, then tap the line that is wrong and choose the right one. Tap Save at the end of the page when you are done.",
     "Why is the first request of the day slow?" to
         "Our server goes to sleep when nobody uses it and needs up to a minute to wake up. After that it is much faster.",
     "Why can't I create another outfit picture today?" to
         "The number of pictures per day is limited for everyone together. It starts again the next day.",
     "Where are my photos?" to
-        "Only on this phone, in the app and in its picture folder. Your account keeps the details, never the photos. Profile, Privacy lists when a photo goes to the AI.",
-    "Can one photo hold several clothes?" to
-        "Yes. The AI finds each piece, also on a person wearing them, and asks which ones to add. If a piece looks like one you already have, it asks about that too.",
+        "Only on this phone, in the app and as a copy in Documents, Stencilla, which your gallery does not show. Your account keeps the details, never the photos. Profile, Privacy lists when a photo goes to the AI.",
+    "Can one photo hold several pieces?" to
+        "Yes. The AI finds each piece, also on a person wearing them, and asks which ones to add. A piece you already have is left out unless you tick it.",
     "Why is a piece not on the mannequin yet?" to
         "Clothes are drawn one after the other while the app is open. Until then you see the photo. When the pictures for today are used up, the rest follow the next day. Shoes, bags, watches and other accessories are never drawn.",
     "The mannequin picture looks wrong" to
-        "Open the piece in Closet, check the lines under Details from the photo and correct what is wrong, then tap Draw again.",
+        "Open the piece in Closet, check the lines under Details from the photo and correct what is wrong. When you tap Save, it is drawn again with your corrections.",
     "How do I delete my data?" to
         "Profile, Account, Delete account and all data. That removes everything on our server and on this phone.",
 )
@@ -51,10 +53,23 @@ private val PHOTO_TIPS = listOf(
 
 @Composable
 internal fun HelpSection() {
+    val context = LocalContext.current
+    if (BuildConfig.BETA) FormCard {
+        Heading("Beta feedback")
+        Text("Used it for a few days? Tell us what works and what doesn't. It takes about 3 minutes.", fontSize = 13.sp, color = SColors.G2)
+        InkButton(
+            "Send feedback",
+            onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_FORM))) }
+                    .onFailure { Toast.makeText(context, "No browser found. Write to $SUPPORT_MAIL", Toast.LENGTH_LONG).show() }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     FormCard {
         Heading("Questions")
         QUESTIONS.forEach { (question, answer) ->
-            ExpandableRow(question) { Text(answer, fontSize = 13.sp, lineHeight = 19.sp, color = SColors.G3) }
+            ExpandableRow(question) { Text(answer, fontSize = 13.sp, color = SColors.G3) }
         }
     }
     FormCard {
@@ -63,7 +78,6 @@ internal fun HelpSection() {
     }
     FormCard {
         Heading("Still stuck?")
-        val context = LocalContext.current
         Text("Write to $SUPPORT_MAIL and tell us what went wrong.", fontSize = 13.sp, color = SColors.G2)
         InkButton(
             "Send us an email",

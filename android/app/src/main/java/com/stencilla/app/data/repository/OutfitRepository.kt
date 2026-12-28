@@ -21,7 +21,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -65,15 +67,18 @@ internal fun sharePhotos(count: Int, photos: Int): List<IntRange> {
 
 /**
  * What the picture model reads about a piece. The colour code is only an estimate, so it is left out when a photo shows
- * the colour. The model reads about 2,000 characters in all, so each piece of a whole outfit gets the short [limit].
+ * the colour. What the owner corrected comes first, because there the photo is not to be followed. The model reads about 2,000 characters in all, so each piece of a whole outfit gets the short [limit].
  */
 internal fun ClothingItemEntity.pictureText(hasPhoto: Boolean, limit: Int = 300): String {
     fun color(name: String?, hex: String?) = if (hasPhoto || hex == null) name else listOfNotNull(name, "in color $hex").joinToString(" ")
-    val tags = listOfNotNull(
+    val corrections = ownerCorrections()
+    val corrected = corrections.joinToString(", ") { (label, value) -> "${label.lowercase()} $value" }.take(limit / 2)
+        .let { if (it.isEmpty()) "" else "Corrected by the owner: $it. " }
+    val tags = corrected + listOfNotNull(
         color(colorPrimary, colorPrimaryHex), color(colorSecondary, colorSecondaryHex)?.let { "with $it" },
         pattern, material, fit?.let { "$it fit" }, subcategory ?: category,
     ).filter { it.isNotBlank() }.joinToString(", ").replace('_', ' ')
-    val details = details().filter { it.second.isNotBlank() }.map { (label, value) -> "$label: $value" }
+    val details = details().filter { (label, value) -> value.isNotBlank() && corrections.none { it.first == label } }.map { (label, value) -> "$label: $value" }
         .ifEmpty { listOfNotNull(aiImageDescription?.ifBlank { null }?.take(limit - tags.length - 2)) }
     // Whole details only: half a sentence would be drawn wrong.
     return details.runningFold(tags) { text, detail -> if (text.isEmpty()) detail else text + (if (text == tags) ". " else "; ") + detail }
@@ -87,6 +92,7 @@ class OutfitRepository @Inject constructor(
     private val outfitDao: OutfitDao,
     private val feedbackDao: OutfitFeedbackDao,
     private val clothingDao: ClothingItemDao,
+    private val settings: SettingsRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
@@ -125,18 +131,21 @@ class OutfitRepository @Inject constructor(
         val closet = clothingDao.getAll().associateBy { it.id }
         val outfit = outfitDao.getById(outfitId) ?: error("This outfit is no longer saved.")
         val pieces = outfit.pieces(closet).mainPiecesFirst().take(MAX_PIECES)
-        if (pieces.isEmpty()) error("The clothes in this outfit are no longer in your closet.")
+        if (pieces.isEmpty()) error("The pieces of this outfit are no longer in your closet.")
 
         val (withPhoto, withoutPhoto) = pieces.partition { ImageFileUtil.piecePhoto(it.localImagePath).exists() }
         val shared = sharePhotos(withPhoto.size, MAX_PHOTOS)
         val photos = shared.map { group ->
             val files = withPhoto.slice(group).map { ImageFileUtil.piecePhoto(it.localImagePath) }
-            ImageFileUtil.jpegPart("images", ImageFileUtil.sideBySide(context, files, PHOTO_SIZE) ?: error("A clothing photo could not be opened."))
+            ImageFileUtil.jpegPart("images", ImageFileUtil.sideBySide(context, files, PHOTO_SIZE) ?: error("A photo could not be opened."))
         }
         fun slot(piece: ClothingItemEntity, photo: Int?) =
             PictureSlotDto(piece.category?.take(20)?.ifBlank { null } ?: "accessory", piece.pictureText(photo != null), photo)
         val slots = shared.flatMapIndexed { n, group -> withPhoto.slice(group).map { slot(it, n) } } + withoutPhoto.map { slot(it, null) }
-        val bytes = api.createOutfitPicture(json.encodeToString(slots).toRequestBody("text/plain".toMediaType()), photos).use { it.bytes() }
+        val bytes = pictureTurn.withLock { api.createOutfitPicture(
+            json.encodeToString(slots).toRequestBody("text/plain".toMediaType()),
+            settings.figureFlow.first().toRequestBody("text/plain".toMediaType()), photos,
+        ).use { it.bytes() } }
 
         val file = ImageFileUtil.outfitPicture(context, outfitId).also { it.parentFile?.mkdirs() }
         val partial = File(file.path + ".part")
@@ -233,7 +242,7 @@ class OutfitRepository @Inject constructor(
     }
 
     private companion object {
-        const val MAX_PHOTOS = 4   // same limits as POST /outfits/image
+        const val MAX_PHOTOS = 3   // the server adds the studio picture as the fourth
         const val MAX_PIECES = 13
         const val PHOTO_SIZE = 500 // the picture model only accepts photos smaller than 512x512
     }

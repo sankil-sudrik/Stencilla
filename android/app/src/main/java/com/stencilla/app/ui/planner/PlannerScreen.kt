@@ -136,7 +136,7 @@ fun PlannerScreen(
         LookDialog(
             openDay.plan ?: openDay.look ?: "Your look", openDay.picture, openDay.pieces, onDismiss = { showLook = false },
             otherButton = eventOn(selected)?.let { event ->
-                { TextButton({ showLook = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose other clothes", color = SColors.BrandDark) } }
+                { TextButton({ showLook = false; viewModel.planOutfitForEvent(event.id) }) { Text("Choose another look", color = SColors.BrandDark) } }
             },
         )
     }

@@ -5,6 +5,7 @@ import com.stencilla.app.data.remote.dto.ProfileDto
 import com.stencilla.app.ui.components.shade
 import com.stencilla.app.ui.components.swatch
 import com.stencilla.app.ui.onboarding.measuredShape
+import com.stencilla.app.ui.profile.figuresFor
 import com.stencilla.app.ui.today.isWorkDay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +30,14 @@ class ProfileRulesTest {
         )
         shapes.forEach { (actual, expected) -> assertEquals(expected, actual) }
         assertTrue(StyleOptions.bodyShapes.map { it.value }.containsAll(shapes.values))
+    }
+
+    @Test fun `figures follow the gender and never hide the chosen shape`() {
+        val male = figuresFor("male", null).map { it.shape }
+        assertFalse("hourglass" in male)
+        assertTrue("hourglass" in figuresFor("male", "hourglass").map { it.shape })
+        assertFalse("trapezoid" in figuresFor("female", null).map { it.shape })
+        assertEquals(StyleOptions.bodyShapes.map { it.value }.toSet(), figuresFor("", null).map { it.shape }.toSet())
     }
 
     @Test fun `work days are read from the saved list`() {

@@ -30,6 +30,7 @@ data class ClothingItemEntity(
     val additionalPhotoPaths: String = "",
     val repairNote: String? = null,
     val aiImageDescription: String? = null, // AI plain-bg description for display card
+    val corrections: String? = null,        // what the owner changed, one "Label: value" a line
     val needsClarification: Boolean = false,
     val clarificationQuestion: String? = null,
     val aiTagged: Boolean = false,
@@ -43,7 +44,7 @@ data class ClothingItemEntity(
 /** Short name for screens and screen readers, such as "Navy oxford shirt". */
 val ClothingItemEntity.title: String
     get() = listOfNotNull(colorPrimary, (subcategory ?: category)?.replace('_', ' ')).filter { it.isNotBlank() }
-        .joinToString(" ").replaceFirstChar { it.uppercase() }.ifEmpty { "Clothing item" }
+        .joinToString(" ").replaceFirstChar { it.uppercase() }.ifEmpty { "Piece" }
 
 /** A name for an outfit from its main colours, such as "Olive over white" or "Cream and navy". */
 fun lookName(pieces: List<ClothingItemEntity>, occasion: String?): String {

@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     CLOUDFLARE_API_TOKEN: str = ""
     CLOUDFLARE_IMAGE_MODEL: str = "@cf/black-forest-labs/flux-2-klein-4b"  # any FLUX.2 model takes the same request
 
+    # Safety limits per person and day, and for everybody together where all share one allowance (about 90 pictures a day)
+    PICTURES_PER_DAY: int = 8
+    PICTURES_PER_DAY_TOTAL: int = 85
+    SUGGESTIONS_PER_DAY: int = 20
+    SCANS_PER_DAY: int = 30
+    TIPS_PER_DAY: int = 20
+    SIGN_UPS_PER_DAY: int = 50
+
     RENDER: bool = False  # Render sets this to true on every service
 
     model_config = {"env_file": ".env", "extra": "ignore"}

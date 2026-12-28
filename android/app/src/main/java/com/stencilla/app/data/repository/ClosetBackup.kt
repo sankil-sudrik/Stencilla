@@ -208,11 +208,11 @@ class ClosetBackup @Inject constructor(
         val unsaved = records.any { changed(it, sent[it.key]) } ||
             db.plannerEventDao().getAll().any { it.serverId == null } || db.styleNoteDao().getAll().any { it.serverId == null }
         check(!unsaved) {
-            "This phone still has clothes or plans from another account that are not saved online yet. Sign in to that account once with " +
+            "This phone still has pieces or plans from another account that are not saved online yet. Sign in to that account once with " +
                 "internet and wait until Profile, Account says everything is saved. To start fresh instead, clear the app's data in Android's settings."
         }
         check(photos.sync()) {
-            "The clothing photos of the other account could not be copied to this phone's Pictures folder, and switching would delete them. " +
+            "The photos of the other account could not be copied to this phone's Documents folder, and switching would delete them. " +
                 "Free some space and try again. To start fresh instead, clear the app's data in Android's settings."
         }
     }

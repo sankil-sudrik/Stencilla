@@ -1,5 +1,8 @@
 package com.stencilla.app.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,7 +36,10 @@ fun StencillaNavGraph(navController: NavHostController) {
     val startDest = remember(isLoggedIn == null) { if (isLoggedIn == true) Routes.TODAY else Routes.AUTH }
     if (isLoggedIn == null) return
 
-    NavHost(navController = navController, startDestination = startDest) {
+    NavHost(
+        navController = navController, startDestination = startDest,
+        enterTransition = { fadeIn(tween(220)) }, exitTransition = { fadeOut(tween(120)) },
+    ) {
 
         composable(Routes.AUTH) {
             AuthScreen(

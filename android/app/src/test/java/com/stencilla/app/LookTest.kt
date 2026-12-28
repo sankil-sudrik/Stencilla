@@ -52,7 +52,7 @@ class LookTest {
         val day = LocalDate.of(2026, 1, 2)
         val pieces = listOf(piece("top", "white"))
         assertEquals("Nothing planned", DayLook(day, "Friday").summary)
-        assertEquals("Tap to choose the clothes", DayLook(day, "Friday", plan = "Dinner").detail)
+        assertEquals("Tap to choose what to wear", DayLook(day, "Friday", plan = "Dinner").detail)
         assertNull(DayLook(day, "Friday", look = "All white", plan = "All white", pieces = pieces).detail)
         assertEquals("Dinner", DayLook(day, "Friday", look = "All white", plan = "Dinner", pieces = pieces).run { detail.also { assertEquals("All white", title) } })
     }

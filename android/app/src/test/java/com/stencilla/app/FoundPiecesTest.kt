@@ -24,7 +24,17 @@ class FoundPiecesTest {
         assertFalse(looksLikeSame(tee, tee.copy(pattern = "striped")))
         assertFalse(looksLikeSame(tee, tee.copy(subcategory = "polo")))
         assertFalse(looksLikeSame(tee, tee.copy(category = "dress")))
+        assertFalse(looksLikeSame(tee, tee.copy(subcategory = "crew neck sweater")))
+        assertFalse(looksLikeSame(tee.copy(pattern = null), tee.copy(pattern = null)))
+        assertFalse(looksLikeSame(tee.copy(colorPrimary = "blue", colorPrimaryHex = "#1F2A84"), tee.copy(colorPrimary = "blue", colorPrimaryHex = "#A9C4EB")))
         assertFalse(looksLikeSame(tee.copy(colorPrimary = null, colorPrimaryHex = null), tee.copy(colorPrimary = null, colorPrimaryHex = null)))
+    }
+
+    @Test fun `a white shirt is never taken for black joggers`() {
+        val shirt = tee.copy(subcategory = "t-shirt", colorPrimary = "white", colorPrimaryHex = null)
+        val joggers = tee.copy(category = "bottom", subcategory = "joggers", colorPrimary = "black", colorPrimaryHex = "#1A1A1A")
+        assertFalse(looksLikeSame(joggers, shirt))
+        assertFalse(looksLikeSame(joggers, shirt.copy(category = "bottom")))
     }
 
     @Test fun `reading a photo again replaces what the AI saw and nothing else`() {

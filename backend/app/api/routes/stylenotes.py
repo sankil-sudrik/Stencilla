@@ -8,6 +8,7 @@ from app.schemas.planner import StyleNoteCreate, StyleNoteResponse, StyleNoteUpd
 import datetime
 
 router = APIRouter(prefix="/stylenotes", tags=["stylenotes"])
+MAX_NOTES = 500
 
 
 def _fmt(dt: datetime.datetime) -> str:
@@ -28,6 +29,8 @@ def create_note(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if db.query(StyleNote).filter(StyleNote.user_id == current_user.id).count() >= MAX_NOTES:
+        raise HTTPException(status_code=409, detail="You have too many notes. Delete some old ones first.")
     note = StyleNote(user_id=current_user.id, title=payload.title, body=payload.body, tags=payload.tags)
     db.add(note)
     db.commit()

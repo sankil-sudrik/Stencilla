@@ -24,6 +24,7 @@ import javax.inject.Inject
 data class TodayUiState(
     val greeting: String = "Good morning",
     val userName: String? = null,
+    val isLoading: Boolean = true,   // the looks have not been read from the phone yet
     val looks: List<OutfitLook> = emptyList(),
     val weatherTemp: Double? = null,
     val weatherCondition: String? = null,
@@ -65,7 +66,7 @@ class TodayViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            outfitRepo.observeLooks().collect { list -> _uiState.update { it.copy(looks = list) } }
+            outfitRepo.observeLooks().collect { list -> _uiState.update { it.copy(looks = list, isLoading = false) } }
         }
         viewModelScope.launch {
             plannerRepo.observeAll().collect { plans ->
@@ -100,7 +101,7 @@ class TodayViewModel @Inject constructor(
             try {
                 val wardrobe = clothingDao.getAll().filter { it.aiTagged }
                 if (wardrobe.isEmpty()) {
-                    _uiState.update { it.copy(isGenerating = false, outfitReasoning = "Add some clothes to your closet first!") }
+                    _uiState.update { it.copy(isGenerating = false, outfitReasoning = "Add some pieces to your closet first!") }
                     return@launch
                 }
                 val state = _uiState.value
@@ -150,7 +151,7 @@ class TodayViewModel @Inject constructor(
             try {
                 val wardrobe = clothingDao.getAll().filter { it.aiTagged }
                 if (wardrobe.isEmpty()) {
-                    _uiState.update { it.copy(isGenerating = false, stylistReply = "Add some clothes to your closet first!") }
+                    _uiState.update { it.copy(isGenerating = false, stylistReply = "Add some pieces to your closet first!") }
                     return@launch
                 }
                 val state = _uiState.value

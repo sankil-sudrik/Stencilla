@@ -15,6 +15,7 @@ import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.dto.ProfileDto
 import com.stencilla.app.ui.components.*
+import com.stencilla.app.ui.designsystem.components.ListSkeleton
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.onboarding.ProfileViewModel as EditVm
 import com.stencilla.app.ui.onboarding.asMeasure
@@ -64,7 +65,7 @@ fun ProfileDetailScreen(
         SubPageHeader(title, onBack)
 
         if (s.isLoading && isForm) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = SColors.ProfileBrand)
+            ListSkeleton(5)
         }
 
         // Fields appear once loaded: anything typed earlier would be overwritten by the saved profile.
@@ -127,8 +128,8 @@ private fun BodySection(p: ProfileDto, edit: Edit) {
     FormCard {
         Heading("Your build")
         Chips("Body type", StyleOptions.bodyTypes, p.bodyType) { v -> edit { copy(bodyType = v.unless(bodyType)) } }
-        Chips("Body shape", StyleOptions.bodyShapes, p.bodyShape) { v -> edit { copy(bodyShape = v.unless(bodyShape)) } }
-        Text("Chest, waist and hips above fill in the shape for you. Tap another one if it's wrong.", fontSize = 11.sp, color = SColors.G3)
+        BodyFigures(p.gender, p.bodyShape) { v -> edit { copy(bodyShape = v.unless(bodyShape)) } }
+        Text("The stylist picks cuts that suit this figure. Chest, waist and hips above choose it for you; tap another one if it's wrong.", fontSize = 11.sp, color = SColors.G3)
     }
     FormCard {
         Heading("Sizes and fit")

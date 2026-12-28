@@ -21,16 +21,27 @@ internal fun AppearanceSection(viewModel: SettingsViewModel = hiltViewModel()) {
         Chips("Theme", listOf(ChipOption("system", "Same as the phone"), ChipOption("light", "Light"), ChipOption("dark", "Dark")), theme, viewModel::setTheme)
         Note("Dark uses pure black, which saves battery on OLED screens.")
     }
+    FormCard {
+        FigureChips(viewModel)
+        Note("Used for every new picture. To change a piece you already have, open it and tap \"Draw again\".")
+    }
+}
+
+/** Who wears the clothes in every new picture. */
+@Composable
+internal fun FigureChips(viewModel: SettingsViewModel = hiltViewModel()) {
+    val figure by viewModel.figure.collectAsState()
+    Chips("Show clothes on", listOf(ChipOption("mannequin", "Mannequin"), ChipOption("male", "Male model"), ChipOption("female", "Female model")), figure, viewModel::setFigure)
 }
 
 @Composable
 internal fun PrivacySection() {
     FormCard {
         Heading("Where your photos stay")
-        Note("Your clothing photos are stored only on this phone, never on our server. They only pass through it in these cases:")
+        Note("Your photos are stored only on this phone, never on our server. They only pass through it in these cases:")
     }
     FormCard {
-        Heading("When you add clothes")
+        Heading("When you add a piece")
         Note("The photo goes to our AI service, which finds the pieces in it and describes each one.")
     }
     FormCard {
@@ -39,7 +50,7 @@ internal fun PrivacySection() {
     }
     FormCard {
         Heading("When you create an outfit picture")
-        Note("Small copies of up to four of the chosen pieces go to our picture service, which draws the whole look.")
+        Note("Small copies of the photos of the chosen pieces go to our picture service, which draws the whole look.")
     }
     FormCard {
         Heading("When you use Outfit check")
@@ -47,7 +58,7 @@ internal fun PrivacySection() {
     }
     FormCard {
         Heading("Without photos")
-        Note("For outfit suggestions, our AI service receives the description of your clothes and your style profile. If you allow location, your position is sent to a weather service to get the forecast.")
+        Note("For outfit suggestions, our AI service receives the description of your closet and your style profile. If you allow location, your position is sent to a weather service to get the forecast.")
     }
 }
 
@@ -59,7 +70,7 @@ internal fun DataSection() {
     }
     FormCard {
         Heading("On our server")
-        Note("The tags of your clothes, your outfits, email, profile, plans and style notes. No photos.")
+        Note("The tags of your pieces, your outfits, email, profile, plans and style notes. No photos.")
     }
     FormCard {
         Heading("Deleting it")
@@ -68,4 +79,4 @@ internal fun DataSection() {
 }
 
 @Composable
-private fun Note(text: String) = Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = SColors.G2)
+private fun Note(text: String) = Text(text, fontSize = 13.sp, color = SColors.G2)

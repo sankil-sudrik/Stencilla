@@ -13,6 +13,9 @@ plugins {
 // Without it, release builds are produced unsigned.
 val keystoreFile = rootProject.file("keystore.properties")
 
+// Tester app: ./gradlew assembleRelease -Pbeta (sign-in only, with a feedback button)
+val beta = hasProperty("beta")
+
 android {
     namespace  = "com.stencilla.app"
     compileSdk = 35
@@ -21,8 +24,9 @@ android {
         applicationId  = "com.stencilla.app"
         minSdk         = 26        // Required for java.time APIs (no coreLibDesugaring needed)
         targetSdk      = 35
-        versionCode    = 7
-        versionName    = "1.3.3"
+        versionCode    = 10
+        versionName    = "1.6.0" + if (beta) "-beta1" else ""
+        buildConfigField("boolean", "BETA", "$beta")
     }
 
     if (keystoreFile.exists()) {
@@ -55,6 +59,9 @@ android {
         buildConfig = true
     }
 }
+
+// The database layout of every version, compared by MigrationsTest
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     // Compose BOM

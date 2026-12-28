@@ -29,13 +29,6 @@ interface ApiService {
     @PUT("users/me")
     suspend fun updateProfile(@Body request: ProfileDto): ProfileDto
 
-    // ─── Settings ────────────────────────────────────────────────────────────
-    @GET("settings")
-    suspend fun getSettings(): SettingsDto
-
-    @PUT("settings")
-    suspend fun updateSettings(@Body dto: SettingsDto): SettingsDto
-
     // ─── Wardrobe ────────────────────────────────────────────────────────────
     @Multipart
     @POST("wardrobe/pieces")
@@ -43,24 +36,6 @@ interface ApiService {
 
     @POST("wardrobe/analytics")
     suspend fun getWardrobeAnalytics(@Body request: WardrobeAnalyticsRequestDto): WardrobeAnalyticsResponseDto
-
-    @POST("wardrobe/search")
-    suspend fun searchWardrobe(
-        @Body request: WardrobeAnalyticsRequestDto,
-        @Query("query") query: String,
-    ): WardrobeSearchResponseDto
-
-    @POST("wardrobe/filter")
-    suspend fun filterWardrobe(
-        @Body request: WardrobeAnalyticsRequestDto,
-        @Query("category") category: String? = null,
-        @Query("formality") formality: String? = null,
-        @Query("season") season: String? = null,
-        @Query("color") color: String? = null,
-    ): WardrobeFilterResponseDto
-
-    @POST("wardrobe/ai-suggestion")
-    suspend fun getAiWardrobeSuggestion(@Body request: WardrobeAnalyticsRequestDto): Map<String, String>
 
     // ─── Outfits ─────────────────────────────────────────────────────────────
     @POST("outfits/suggest")
@@ -85,7 +60,7 @@ interface ApiService {
     /** [slots] is a JSON list of [PictureSlotDto]; the photos show the first pieces in that list. */
     @Multipart
     @POST("outfits/image")
-    suspend fun createOutfitPicture(@Part("slots") slots: RequestBody, @Part images: List<MultipartBody.Part>): ResponseBody
+    suspend fun createOutfitPicture(@Part("slots") slots: RequestBody, @Part("figure") figure: RequestBody, @Part images: List<MultipartBody.Part>): ResponseBody
 
     @Multipart
     @POST("verifier/analyze")
@@ -94,10 +69,6 @@ interface ApiService {
         @Part("consent") consent: RequestBody,
         @Part("retain_on_server") retainOnServer: RequestBody,
     ): OutfitVerificationResponse
-
-    // ─── Shopping ────────────────────────────────────────────────────────────
-    @POST("shopping/gaps")
-    suspend fun verifyShoppingGaps(@Body request: ShoppingGapRequestDto): ShoppingGapResponseDto
 
     // ─── Style Notes ─────────────────────────────────────────────────────────
     @GET("stylenotes")
@@ -118,12 +89,6 @@ interface ApiService {
         @Query("from_date") fromDate: String? = null,
         @Query("to_date") toDate: String? = null,
     ): List<PlannerEventDto>
-
-    @GET("planner/events/upcoming")
-    suspend fun upcomingEvents(@Query("days") days: Int = 7): List<PlannerEventDto>
-
-    @GET("planner/calendar")
-    suspend fun calendarStrip(@Query("year") year: Int, @Query("month") month: Int): List<PlannerEventDto>
 
     @POST("planner/events")
     suspend fun createEvent(@Body request: PlannerEventCreateDto): PlannerEventDto

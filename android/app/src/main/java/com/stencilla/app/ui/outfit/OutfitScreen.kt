@@ -161,7 +161,7 @@ fun OutfitScreen(
                     )
                 } ?: Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SaveButton("Show the full look", state.isDrawing, viewModel::drawFullLook)
-                    Note("Sends the photos of these clothes to an AI picture service.")
+                    Note("Sends the photos of these pieces to an AI picture service.")
                     state.pictureError?.let { ErrorNote(it) }
                 }
 
@@ -217,10 +217,10 @@ fun OutfitScreen(
 }
 
 @Composable
-private fun Note(text: String) = Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = SColors.G2)
+private fun Note(text: String) = Text(text, fontSize = 13.sp, color = SColors.G2)
 
 @Composable
-private fun ErrorNote(text: String) = Text(text, fontSize = 13.sp, lineHeight = 19.sp, color = SColors.Error)
+private fun ErrorNote(text: String) = Text(text, fontSize = 13.sp, color = SColors.Error)
 
 @Composable
 private fun Reasons(title: String, lines: List<Pair<String, String>>) = FormCard {

@@ -14,7 +14,6 @@ import com.stencilla.app.data.repository.PhotoFolder
 import com.stencilla.app.data.repository.WardrobeAnalyticsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -32,7 +31,7 @@ data class ClosetUiState(
     val categoryBreakdown: List<CategoryCountDto> = emptyList(),
     val smartCategories: List<SmartCategoryDto> = emptyList(),
     val aiSuggestion: String? = null,
-    val isLoadingItems: Boolean = false,
+    val isLoadingItems: Boolean = true,
     val snackMessage: String? = null,
 )
 
@@ -58,14 +57,12 @@ class ClosetViewModel @Inject constructor(
         viewModelScope.launch { onDone(photoFolder.bringBack(folder)) }
     }
 
-    private var searchJob: Job? = null
-
     init {
         viewModelScope.launch {
             clothingDao.observeAll().collect { items ->
                 _uiState.update {
                     it.copy(
-                        allItems = items,
+                        allItems = items, isLoadingItems = false,
                         totalCount = items.size,
                         utilizationPct = if (items.isEmpty()) 0 else items.count { i -> i.wearCount > 0 } * 100 / items.size,
                     )
@@ -105,80 +102,37 @@ class ClosetViewModel @Inject constructor(
 
     fun onSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        searchJob?.cancel()
-        if (query.isBlank()) {
-            applyFilterAndSearch()
-            return
-        }
-        searchJob = viewModelScope.launch {
-            delay(350) // debounce
-            try {
-                val matchingIds = analyticsRepo.search(query).toSet()
-                val filtered = _uiState.value.allItems.filter { it.id in matchingIds }
-                _uiState.update { it.copy(filteredItems = filtered) }
-            } catch (_: Exception) {
-                // Fallback to local text match
-                val q = query.lowercase()
-                val local = _uiState.value.allItems.filter { item ->
-                    listOfNotNull(item.category, item.subcategory, item.colorPrimary,
-                        item.colorSecondary, item.brand, item.pattern, item.formality)
-                        .any { it.lowercase().contains(q) }
-                }
-                _uiState.update { it.copy(filteredItems = local) }
-            }
-        }
+        applyFilterAndSearch()
     }
 
     fun selectFilter(filter: String) {
         _uiState.update { it.copy(activeFilter = filter) }
-        viewModelScope.launch {
-            if (filter == "All") {
-                applyFilterAndSearch()
-            } else {
-                try {
-                    val matchingIds = analyticsRepo.filter(category = filter.lowercase()).toSet()
-                    val filtered = _uiState.value.allItems.filter { it.id in matchingIds }
-                    _uiState.update { it.copy(filteredItems = filtered) }
-                } catch (_: Exception) {
-                    applyFilterAndSearch()
-                }
-            }
-        }
+        applyFilterAndSearch()
     }
 
-    fun selectSmartCategory(label: String) {
-        viewModelScope.launch {
-            val smartCat = _uiState.value.smartCategories.firstOrNull { it.label == label }
-            if (smartCat != null) {
-                val ids = smartCat.itemIds.toSet()
-                val filtered = _uiState.value.allItems.filter { it.id in ids }
-                _uiState.update { it.copy(filteredItems = filtered, activeFilter = label) }
-            }
-        }
-    }
+    fun selectSmartCategory(label: String) = selectFilter(label)
 
-    private fun applyFilterAndSearch() {
-        val state = _uiState.value
-        var items = state.allItems
-        if (state.activeFilter != "All") {
-            val categories = FILTER_CATEGORIES[state.activeFilter].orEmpty()
-            items = items.filter { it.category?.lowercase() in categories }
-        }
-        if (state.searchQuery.isNotBlank()) {
-            val q = state.searchQuery.lowercase()
-            items = items.filter { item ->
-                listOfNotNull(item.category, item.subcategory, item.colorPrimary,
-                    item.colorSecondary, item.brand, item.pattern, item.formality)
-                    .any { it.lowercase().contains(q) }
-            }
-        }
-        _uiState.update { it.copy(filteredItems = items) }
+    private fun applyFilterAndSearch() = _uiState.update { state ->
+        val smartIds = state.smartCategories.firstOrNull { it.label == state.activeFilter }?.itemIds
+        state.copy(filteredItems = closetSearch(state.allItems, state.activeFilter, smartIds, state.searchQuery))
     }
 
     fun clearSnack() = _uiState.update { it.copy(snackMessage = null) }
 }
 
-/** Offline version of the server's filter: closet chip to the item categories it shows. */
+/** The pieces of a closet chip, or of a smart category with its [smartIds], that contain every word of [query]. */
+internal fun closetSearch(items: List<ClothingItemEntity>, filter: String, smartIds: List<String>?, query: String): List<ClothingItemEntity> {
+    val words = query.lowercase().split(' ').filter { it.isNotBlank() }
+    return items.filter { item ->
+        val shown = filter == "All" || if (smartIds != null) item.id in smartIds else item.category?.lowercase() in FILTER_CATEGORIES[filter].orEmpty()
+        val text = with(item) {
+            listOfNotNull(category, subcategory, colorPrimary, colorSecondary, pattern, formality, season, material, fit, brand)
+        }.joinToString(" ").lowercase()
+        shown && words.all { it in text }
+    }
+}
+
+/** Closet chip to the item categories it shows. */
 private val FILTER_CATEGORIES = mapOf(
     "Tops" to setOf("top"),
     "Bottoms" to setOf("bottom"),

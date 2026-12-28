@@ -34,6 +34,7 @@ import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.components.InkButton
 import com.stencilla.app.ui.designsystem.components.RemoteImage
+import com.stencilla.app.ui.profile.FigureChips
 import com.stencilla.app.ui.theme.OnBrand
 import com.stencilla.app.util.ImageFileUtil
 import java.io.File
@@ -75,8 +76,8 @@ fun AddItemScreen(
                 Text("Take a photo. That's all.", fontSize = 18.sp, color = SColors.G1)
                 Text(
                     "The AI notes every detail once: colours, pattern, fabric, collar, sleeves, buttons, stitching, wash, sole and heel. " +
-                        "Clothes are then drawn on the mannequin; shoes, bags and accessories are shown as they are. " +
-                        "Several clothes in one photo, or a photo of you wearing them, are split into separate pieces.",
+                        "Clothes, shoes, watches, bags, jewelry and other accessories all work. Clothes are then drawn on the mannequin; the rest is shown as it is. " +
+                        "Several pieces in one photo, or a photo of you wearing them, are split up. Keep each piece fully in the picture.",
                     fontSize = 13.sp, color = SColors.G3,
                 )
                 MainButton("Take photo", onClick = { cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA) }) {
@@ -85,11 +86,15 @@ fun AddItemScreen(
                 SecondButton("Choose from gallery", onClick = {
                     galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) { Icon(Icons.Filled.PhotoLibrary, null, tint = SColors.G2, modifier = Modifier.size(18.dp)) }
+                FormCard { FigureChips() }
                 Text("Plain background, good light and the whole piece in view give the most exact picture.", fontSize = 12.sp, color = SColors.G3)
             } else if (state.found.isNotEmpty()) {
                 val picked = state.found.count { it.picked }
-                Text(if (state.found.size == 1) "Is this a new piece?" else "${state.found.size} pieces in this photo", fontSize = 18.sp, color = SColors.G1)
-                state.found.forEach { piece -> FoundPieceCard(piece, asks = state.found.size > 1) { viewModel.pick(piece.item.id, it) } }
+                Text(if (state.found.size == 1) "Is it the same piece?" else "${state.found.size} pieces in this photo", fontSize = 18.sp, color = SColors.G1)
+                state.found.forEach { piece ->
+                    if (state.found.size == 1) SamePieceCard(piece) { viewModel.pick(piece.item.id, it) }
+                    else FoundPieceCard(piece) { viewModel.pick(piece.item.id, it) }
+                }
                 state.errorMessage?.let { Text(it, fontSize = 13.sp, color = SColors.Error) }
                 MainButton(
                     when (picked) { 0 -> if (state.found.any { it.refills }) "Save photo" else "Add nothing"; 1 -> "Add 1 piece"; else -> "Add $picked pieces" },
@@ -98,8 +103,8 @@ fun AddItemScreen(
                 SecondButton("Use another photo", onClick = viewModel::clearSelection) {}
             } else {
                 AsyncImage(
-                    model = state.selectedImageUri, contentDescription = "Photo of the piece to add", contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(SShapes.Sheet),
+                    model = state.selectedImageUri, contentDescription = "Photo of the piece to add", contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 5f).clip(SShapes.Sheet).background(SColors.PhotoBg),
                 )
                 state.errorMessage?.let {
                     Text(it, fontSize = 13.sp, color = SColors.Error)
@@ -114,7 +119,7 @@ fun AddItemScreen(
                         state.isUploading -> "Reading your photo…"
                         state.errorMessage != null && state.category == null -> "Try again"
                         viewModel.photoFor != null -> "Use this photo"
-                        else -> "Find the clothes"
+                        else -> "Find the pieces"
                     },
                     onClick = viewModel::upload, enabled = !state.isUploading,
                 ) { if (state.isUploading) CircularProgressIndicator(Modifier.size(18.dp), color = SColors.G3, strokeWidth = 2.dp) }
@@ -129,29 +134,47 @@ fun AddItemScreen(
     }
 }
 
-/** [asks]: whether the piece can be left out. A piece that seems to be in the closet already always asks. */
+/** One of several pieces in a photo. One that is in the closet already is left out unless the user ticks it: nothing to ask. */
 @Composable
-private fun FoundPieceCard(piece: FoundPiece, asks: Boolean, onPick: (Boolean) -> Unit) = FormCard {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        RemoteImage(File(piece.item.localImagePath), SShapes.Sheet, SColors.PhotoBg, modifier = Modifier.width(84.dp).height(104.dp), contentDescription = piece.item.title, contentScale = ContentScale.Fit)
-        PieceText(piece.item, Modifier.weight(1f))
-        if (asks && piece.twin == null) Checkbox(
+private fun FoundPieceCard(piece: FoundPiece, onPick: (Boolean) -> Unit) = FormCard {
+    PieceRow(piece.twin?.takeIf { !piece.twinLostPhoto } ?: piece.item) {
+        Checkbox(
             piece.picked, onPick, Modifier.semantics { contentDescription = "Add ${piece.item.title}" },
             colors = CheckboxDefaults.colors(checkedColor = SColors.ProfileBrand, checkmarkColor = OnBrand, uncheckedColor = SColors.G3),
         )
     }
-    piece.twin?.let { twin ->
-        HorizontalDivider(color = SColors.G6)
-        Text("This looks like one you already have${if (piece.twinLostPhoto) ", which lost its photo" else ""}. Is it the same piece?", fontSize = 13.sp, color = SColors.G1)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            RemoteImage(File(twin.localImagePath), SShapes.Sheet, SColors.PhotoBg, modifier = Modifier.width(60.dp).height(76.dp), contentDescription = twin.title, contentScale = ContentScale.Fit)
-            PieceText(twin, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            InkButton(if (piece.twinLostPhoto) "Yes, use it" else "Yes, skip it", { onPick(false) }, Modifier.weight(1f), outlined = piece.picked)
-            InkButton("No, add it", { onPick(true) }, Modifier.weight(1f), outlined = !piece.picked)
-        }
+    if (piece.twin != null) Text(
+        when {
+            piece.picked -> "Added as another piece."
+            piece.twinLostPhoto -> "Already in your closet without a photo, so it gets this one. Tick it to add it as another piece instead."
+            else -> "Also in this photo. You already have one like it, so it is left out. Tick it to add it anyway."
+        },
+        fontSize = 12.sp, color = SColors.G3,
+    )
+}
+
+/** The only piece in the photo looks like [FoundPiece.twin], or is of another kind than the piece the photo is meant for. */
+@Composable
+private fun SamePieceCard(piece: FoundPiece, onPick: (Boolean) -> Unit) = FormCard {
+    val twin = piece.twin ?: return@FormCard
+    Text("In your photo", fontSize = 12.sp, color = SColors.G3)
+    PieceRow(piece.item)
+    HorizontalDivider(color = SColors.G6)
+    Text(if (piece.twinLostPhoto) "In your closet, without its photo" else "In your closet", fontSize = 12.sp, color = SColors.G3)
+    PieceRow(twin)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        InkButton(if (piece.twinLostPhoto) "Yes, use it" else "Yes, skip it", { onPick(false) }, Modifier.weight(1f), outlined = piece.picked)
+        InkButton("No, add it", { onPick(true) }, Modifier.weight(1f), outlined = !piece.picked)
     }
+}
+
+@Composable
+private fun PieceRow(item: ClothingItemEntity, end: @Composable () -> Unit = {}) = Row(
+    horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    RemoteImage(File(item.localImagePath), SShapes.Sheet, SColors.PhotoBg, modifier = Modifier.width(84.dp).height(104.dp), contentDescription = item.title, contentScale = ContentScale.Fit)
+    PieceText(item, Modifier.weight(1f))
+    end()
 }
 
 @Composable

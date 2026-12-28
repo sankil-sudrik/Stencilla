@@ -29,6 +29,9 @@ object ImageFileUtil {
     /** Longest side of a stored clothing photo in pixels: enough to read fabric and prints, about 80 to 250 KB. */
     const val STORED_SIZE = 1280
 
+    /** Percent kept around a piece from a photo of several: what is cut off here is lost for good, extra background is not a problem. */
+    const val PIECE_MARGIN = 20
+
     /** Pieces are cut from a larger version of the photo, so that a small piece stays sharp. */
     private const val CROP_SOURCE = 2560
 
@@ -62,10 +65,10 @@ object ImageFileUtil {
         return ByteArrayOutputStream().also { sheet.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
-    /** A part of a photo as a JPEG of at most [maxSize] pixels. [box] as in [cropEdges]. Null when the file is not a readable picture. */
-    suspend fun crop(context: Context, file: File, box: List<Int>, maxSize: Int): ByteArray? {
+    /** A part of a photo as a JPEG of at most [maxSize] pixels. [box] and [margin] as in [cropEdges]. Null when the file is not a readable picture. */
+    suspend fun crop(context: Context, file: File, box: List<Int>, maxSize: Int, margin: Int = 5): ByteArray? {
         val photo = decode(context, file, CROP_SOURCE, CROP_SOURCE) ?: return null
-        val (left, top, right, bottom) = cropEdges(box, photo.width, photo.height)
+        val (left, top, right, bottom) = cropEdges(box, photo.width, photo.height, margin)
         val scale = minOf(1f, maxSize.toFloat() / maxOf(right - left, bottom - top))
         val part = Bitmap.createBitmap(((right - left) * scale).toInt().coerceAtLeast(1), ((bottom - top) * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         Canvas(part).apply {
@@ -75,11 +78,11 @@ object ImageFileUtil {
         return ByteArrayOutputStream().also { part.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
     }
 
-    /** Left, top, right and bottom in pixels for a [box] in thousandths of the photo, with a small margin: the AI's edges are a little rough. */
-    fun cropEdges(box: List<Int>, width: Int, height: Int): List<Int> {
+    /** Left, top, right and bottom in pixels for a [box] in thousandths of the photo, with a [margin] in percent on every side: the AI's edges are rough. */
+    fun cropEdges(box: List<Int>, width: Int, height: Int, margin: Int = 5): List<Int> {
         val (left, top, right, bottom) = box
-        val marginX = (right - left) / 20
-        val marginY = (bottom - top) / 20
+        val marginX = (right - left) * margin / 100
+        val marginY = (bottom - top) * margin / 100
         return listOf(
             (left - marginX).coerceAtLeast(0) * width / 1000,
             (top - marginY).coerceAtLeast(0) * height / 1000,
