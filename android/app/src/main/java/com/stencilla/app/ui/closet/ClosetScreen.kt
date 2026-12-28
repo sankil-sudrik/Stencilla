@@ -62,7 +62,7 @@ fun ClosetScreen(
     val context = LocalContext.current
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         if (folder != null) viewModel.bringBackPhotos(folder) { found ->
-            Toast.makeText(context, if (found == 0) "No photos of your clothes in that folder" else "$found photos are back", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, if (found == 0) "No photos of your clothes in that folder. Open a piece to add its photo again." else "$found photos are back", Toast.LENGTH_LONG).show()
         }
     }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -83,7 +83,7 @@ fun ClosetScreen(
         )
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (missingPhotos > 0 && !restoring && !photosDismissed) item {
-                Message("Bring back your photos", "$missingPhotos ${if (missingPhotos == 1) "piece has" else "pieces have"} no photo. After a reinstall the photos are still in Pictures, Stencilla on this phone. Open that folder and tap \"Use this folder\".") {
+                Message("Bring back your photos", "$missingPhotos ${if (missingPhotos == 1) "piece has" else "pieces have"} no photo. After a reinstall they are usually still in Pictures, Stencilla on this phone: open that folder and tap \"Use this folder\". If they are not there, open a piece and add its photo again.") {
                     InkButton("Open the folder", { pickFolder.launch(PhotoFolder.PICKER_START) })
                     TextButton(onClick = { photosDismissed = true }) { Text("Not now", color = SColors.G2) }
                 }

@@ -77,7 +77,7 @@ fun StencillaNavGraph(navController: NavHostController) {
 
         composable(Routes.CLOSET) {
             ClosetScreen(
-                onAddItem = { navController.navigate(Routes.ADD_ITEM) },
+                onAddItem = { navController.navigate(Routes.addItem()) },
                 onOpenItem = { navController.navigate(Routes.item(it)) },
             )
         }
@@ -106,17 +106,20 @@ fun StencillaNavGraph(navController: NavHostController) {
             )
         }
 
-        composable(Routes.ADD_ITEM) {
+        composable(
+            Routes.ADD_ITEM, // its view model reads the id
+            arguments = listOf(androidx.navigation.navArgument("itemId") { type = androidx.navigation.NavType.StringType; nullable = true }),
+        ) {
             AddItemScreen(
                 onBack = { navController.popBackStack() },
                 onSaved = { id ->
-                    navController.navigate(Routes.item(id)) { popUpTo(Routes.ADD_ITEM) { inclusive = true } }
+                    navController.navigate(Routes.item(id)) { popUpTo(Routes.CLOSET) }   // an item page from before the new photo goes too
                 },
             )
         }
 
         composable(Routes.ITEM) { // its view model reads the id
-            ItemDetailScreen(onBack = { navController.popBackStack() })
+            ItemDetailScreen(onBack = { navController.popBackStack() }, onAddPhoto = { navController.navigate(Routes.addItem(it)) })
         }
 
         composable(Routes.VERIFIER) {

@@ -100,6 +100,15 @@ class WardrobeRepository @Inject constructor(
         }
     }
 
+    /** Gives [item], whose photo is gone, the picture of [piece] from [findPieces]. Tags, outfits and history stay. */
+    suspend fun refill(item: ClothingItemEntity, piece: ClothingItemEntity) = withContext(Dispatchers.IO + NonCancellable) {
+        val picture = File(piece.localImagePath)
+        val photo = picture.copyTo(File(ImageFileUtil.originalPath(item.localImagePath)), overwrite = true)
+        val shown = item.localImagePath.takeIf { File(it).exists() } ?: photo.path   // its mannequin picture may still be there
+        dao.update(item.copy(localImagePath = shown, aiImageDescription = piece.aiImageDescription ?: item.aiImageDescription))
+        picture.delete()
+    }
+
     fun discard(pieces: List<ClothingItemEntity>) = pieces.forEach { File(it.localImagePath).delete() }
 
     /** The piece in the closet that [piece] seems to be, if any. */

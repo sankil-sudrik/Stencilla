@@ -76,15 +76,19 @@ class PhotoFolder @Inject constructor(@ApplicationContext private val context: C
             val wanted = photos().filterValues { !it.file.exists() }
             val old = HashMap<String, Uri>()
             try {
-                val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
                 val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                resolver.query(children, columns, null, null, null)?.use { row ->
-                    while (row.moveToNext()) {
-                        val key = photoKey(row.getString(1))
-                        val photo = wanted[key] ?: continue
-                        val document = DocumentsContract.buildDocumentUriUsingTree(folder, row.getString(0))
-                        copyIn(document, photo)
-                        old[key] = document
+                val folders = mutableListOf(DocumentsContract.getTreeDocumentId(folder))
+                while (folders.isNotEmpty()) {
+                    val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, folders.removeAt(0))
+                    resolver.query(children, columns, null, null, null)?.use { row ->
+                        while (row.moveToNext()) {
+                            if (row.getString(1) == FOLDER.substringAfter('/')) folders += row.getString(0)   // Pictures was opened instead
+                            val key = photoKey(row.getString(1))
+                            val photo = wanted[key] ?: continue
+                            val document = DocumentsContract.buildDocumentUriUsingTree(folder, row.getString(0))
+                            copyIn(document, photo)
+                            old[key] = document
+                        }
                     }
                 }
                 // Replace the old copies with ones this installation may delete. An old one goes only when its new one is there.

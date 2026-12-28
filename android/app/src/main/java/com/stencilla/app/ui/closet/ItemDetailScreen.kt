@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 
 /** One piece of clothing: what the AI read from the photo, and the few things only the owner knows. */
 @Composable
-fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltViewModel()) {
+fun ItemDetailScreen(onBack: () -> Unit, onAddPhoto: (String) -> Unit, viewModel: ItemDetailViewModel = hiltViewModel()) {
     val loaded by viewModel.item.collectAsState()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -67,7 +67,7 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Picture(item, viewModel)
+            Picture(item, viewModel) { onAddPhoto(item.id) }
             Stats(item)
             if (item.needsClarification) FormCard {
                 Heading("The AI wasn't sure")
@@ -95,19 +95,21 @@ fun ItemDetailScreen(onBack: () -> Unit, viewModel: ItemDetailViewModel = hiltVi
 
 /** Clothes on the mannequin, with a way to draw them anew. Accessories cut out or as photographed. */
 @Composable
-private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel, onAddPhoto: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     val path = item.localImagePath
     val drawing by viewModel.drawing.collectAsState()
     val next = remember(path, item.category) { viewModel.nextPhoto(item)?.path }
     val drawn = remember(path, drawing) { File(ImageFileUtil.originalPath(path) + ImageFileUtil.WORN).exists() }
+    val lost = remember(path) { !File(ImageFileUtil.originalPath(path)).exists() }
     val failed = (drawing.failures[item.id] ?: 0) >= MannequinRepository.MAX_FAILURES
     AsyncImage(
         model = File(path), contentDescription = item.title, contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxWidth().aspectRatio(if (path.endsWith(ImageFileUtil.WORN)) 3f / 4f else 1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
             .padding(if (path.endsWith(ImageFileUtil.CUT)) 16.dp else 0.dp),
     )
-    if (item.goesOnMannequin && !drawn) Text(
+    if (lost || item.goesOnMannequin && !drawn) Text(
         when {
+            lost -> "The photo of this piece is not on this phone."
             failed -> "The mannequin picture did not work out."
             drawing.usedUp -> "Today's free pictures are used up. This piece is drawn on the mannequin later."
             else -> "Drawing it on the mannequin…"
@@ -115,10 +117,11 @@ private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = 
         Modifier.padding(top = 10.dp), fontSize = 13.sp, color = SColors.G3, textAlign = TextAlign.Center,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (lost) TextButton(onAddPhoto) { Text("Add its photo", fontSize = 13.sp, color = SColors.BrandDark) }
         if (next != null) TextButton({ viewModel.switchPhoto(item) }) {
             Text(if (next.endsWith(ImageFileUtil.CUT)) "Show the cut-out" else "Show the photo", fontSize = 13.sp, color = SColors.BrandDark)
         }
-        if (item.goesOnMannequin && (drawn || failed)) TextButton({ viewModel.drawAgain(item) }) { Text("Draw again", fontSize = 13.sp, color = SColors.BrandDark) }
+        if (item.goesOnMannequin && !lost && (drawn || failed)) TextButton({ viewModel.drawAgain(item) }) { Text("Draw again", fontSize = 13.sp, color = SColors.BrandDark) }
     }
 }
 

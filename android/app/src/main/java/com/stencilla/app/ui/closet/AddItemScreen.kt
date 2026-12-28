@@ -66,7 +66,7 @@ fun AddItemScreen(
     }
 
     Column(Modifier.fillMaxSize().background(SColors.ProfileBg).statusBarsPadding()) {
-        SubPageHeader("Add to closet", onBack)
+        SubPageHeader(if (viewModel.photoFor == null) "Add to closet" else "Add its photo", onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -92,7 +92,7 @@ fun AddItemScreen(
                 state.found.forEach { piece -> FoundPieceCard(piece, asks = state.found.size > 1) { viewModel.pick(piece.item.id, it) } }
                 state.errorMessage?.let { Text(it, fontSize = 13.sp, color = SColors.Error) }
                 MainButton(
-                    when (picked) { 0 -> "Add nothing"; 1 -> "Add 1 piece"; else -> "Add $picked pieces" },
+                    when (picked) { 0 -> if (state.found.any { it.refills }) "Save photo" else "Add nothing"; 1 -> "Add 1 piece"; else -> "Add $picked pieces" },
                     onClick = viewModel::add, enabled = !state.isUploading,
                 ) {}
                 SecondButton("Use another photo", onClick = viewModel::clearSelection) {}
@@ -110,7 +110,12 @@ fun AddItemScreen(
                     Chips("What is it?", StyleOptions.itemCategories, state.category, viewModel::onCategoryChange)
                 }
                 MainButton(
-                    if (state.isUploading) "Reading your photo…" else if (state.errorMessage == null || state.category != null) "Find the clothes" else "Try again",
+                    when {
+                        state.isUploading -> "Reading your photo…"
+                        state.errorMessage != null && state.category == null -> "Try again"
+                        viewModel.photoFor != null -> "Use this photo"
+                        else -> "Find the clothes"
+                    },
                     onClick = viewModel::upload, enabled = !state.isUploading,
                 ) { if (state.isUploading) CircularProgressIndicator(Modifier.size(18.dp), color = SColors.G3, strokeWidth = 2.dp) }
                 if (state.isUploading) {
@@ -137,13 +142,13 @@ private fun FoundPieceCard(piece: FoundPiece, asks: Boolean, onPick: (Boolean) -
     }
     piece.twin?.let { twin ->
         HorizontalDivider(color = SColors.G6)
-        Text("This looks like one you already have. Is it the same piece?", fontSize = 13.sp, color = SColors.G1)
+        Text("This looks like one you already have${if (piece.twinLostPhoto) ", which lost its photo" else ""}. Is it the same piece?", fontSize = 13.sp, color = SColors.G1)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             RemoteImage(File(twin.localImagePath), SShapes.Sheet, SColors.PhotoBg, modifier = Modifier.width(60.dp).height(76.dp), contentDescription = twin.title, contentScale = ContentScale.Fit)
             PieceText(twin, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            InkButton("Yes, skip it", { onPick(false) }, Modifier.weight(1f), outlined = piece.picked)
+            InkButton(if (piece.twinLostPhoto) "Yes, use it" else "Yes, skip it", { onPick(false) }, Modifier.weight(1f), outlined = piece.picked)
             InkButton("No, add it", { onPick(true) }, Modifier.weight(1f), outlined = !piece.picked)
         }
     }

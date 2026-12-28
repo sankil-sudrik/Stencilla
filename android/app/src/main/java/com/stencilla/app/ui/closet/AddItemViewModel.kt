@@ -2,11 +2,13 @@ package com.stencilla.app.ui.closet
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.WardrobeRepository
 import com.stencilla.app.util.ApiErrorParser
+import com.stencilla.app.util.ImageFileUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,10 +16,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 /** A piece the AI found in the photo. [twin] is the piece in the closet that it seems to be. */
-data class FoundPiece(val item: ClothingItemEntity, val twin: ClothingItemEntity?, val picked: Boolean = twin == null)
+data class FoundPiece(val item: ClothingItemEntity, val twin: ClothingItemEntity?, val picked: Boolean = twin == null) {
+    val twinLostPhoto = twin != null && !File(ImageFileUtil.originalPath(twin.localImagePath)).exists()
+
+    /** The new photo goes into [twin]. */
+    val refills get() = twinLostPhoto && !picked
+}
 
 data class AddItemUiState(
     val selectedImageUri: Uri? = null,
@@ -34,8 +42,12 @@ data class AddItemUiState(
 @HiltViewModel
 class AddItemViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    savedState: SavedStateHandle,
     private val wardrobeRepository: WardrobeRepository,
 ) : ViewModel() {
+
+    /** The piece this photo is for, when the page was opened from a piece that lost its photo. */
+    val photoFor: String? = savedState["itemId"]
 
     private val _uiState = MutableStateFlow(AddItemUiState())
     val uiState: StateFlow<AddItemUiState> = _uiState.asStateFlow()
@@ -59,9 +71,11 @@ class AddItemViewModel @Inject constructor(
         _uiState.update { it.copy(isUploading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val found = wardrobeRepository.findPieces(context, uri, current.category).map { FoundPiece(it, wardrobeRepository.twinOf(it)) }
+                val item = photoFor?.let { wardrobeRepository.getItem(it) }
+                val found = wardrobeRepository.findPieces(context, uri, item?.category ?: current.category)
+                    .map { FoundPiece(it, item ?: wardrobeRepository.twinOf(it)) }
                 _uiState.update { it.copy(isUploading = false, found = found) }
-                if (found.size == 1 && found[0].twin == null) add()   // nothing to ask
+                if (found.size == 1 && (item != null || found[0].twin == null)) add()   // nothing to ask
             } catch (e: Exception) {
                 _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
             }
@@ -79,9 +93,12 @@ class AddItemViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val (chosen, rest) = current.found.partition { it.picked }
+                val (refilled, skipped) = rest.partition { it.refills }
                 wardrobeRepository.save(context, chosen.map { it.item })
-                wardrobeRepository.discard(rest.map { it.item })
-                _uiState.update { it.copy(isUploading = false, savedItemId = chosen.singleOrNull()?.item?.id, done = true) }
+                refilled.forEach { wardrobeRepository.refill(it.twin!!, it.item) }
+                wardrobeRepository.discard(skipped.map { it.item })
+                val saved = chosen.map { it.item.id } + refilled.map { it.twin!!.id }
+                _uiState.update { it.copy(isUploading = false, savedItemId = saved.singleOrNull(), done = true) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
             }

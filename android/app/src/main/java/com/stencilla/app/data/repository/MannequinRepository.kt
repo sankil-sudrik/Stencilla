@@ -52,8 +52,11 @@ class MannequinRepository @Inject constructor(
             while (true) {
                 val waiting = dao.getAll().filter(::needsPicture)
                 if (waiting.isEmpty()) break
-                // A new piece is cut out first: without the background it is drawn more exactly.
-                val item = waiting.find { File(ImageFileUtil.originalPath(it.localImagePath) + CUT).exists() || System.currentTimeMillis() - it.createdAt > CUT_TIME }
+                // A new photo is cut out first: without the background it is drawn more exactly.
+                val item = waiting.find {
+                    val photo = File(ImageFileUtil.originalPath(it.localImagePath))
+                    File(photo.path + CUT).exists() || System.currentTimeMillis() - photo.lastModified() > CUT_TIME
+                }
                 if (item == null) {
                     delay(5_000)
                     continue

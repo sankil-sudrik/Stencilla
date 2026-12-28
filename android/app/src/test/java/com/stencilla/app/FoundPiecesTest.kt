@@ -2,11 +2,13 @@ package com.stencilla.app
 
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.looksLikeSame
+import com.stencilla.app.ui.closet.FoundPiece
 import com.stencilla.app.util.ImageFileUtil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class FoundPiecesTest {
     private val tee = ClothingItemEntity(
@@ -21,6 +23,16 @@ class FoundPiecesTest {
         assertFalse(looksLikeSame(tee, tee.copy(subcategory = "polo")))
         assertFalse(looksLikeSame(tee, tee.copy(category = "dress")))
         assertFalse(looksLikeSame(tee.copy(colorPrimary = null, colorPrimaryHex = null), tee.copy(colorPrimary = null, colorPrimaryHex = null)))
+    }
+
+    @Test fun `a new photo goes into the piece that lost its own`() {
+        val photo = File.createTempFile("piece", ".jpg").apply { deleteOnExit() }
+        val kept = tee.copy(localImagePath = photo.path + ImageFileUtil.WORN)
+        val lost = tee.copy(localImagePath = photo.path + "gone.jpg")
+        assertTrue(FoundPiece(tee, lost).refills)
+        assertFalse(FoundPiece(tee, lost).copy(picked = true).refills)   // the user said it is another piece
+        assertFalse(FoundPiece(tee, kept).refills)
+        assertFalse(FoundPiece(tee, null).refills)
     }
 
     @Test fun `a piece is cut from the photo with a small margin`() {
