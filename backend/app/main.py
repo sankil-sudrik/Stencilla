@@ -78,6 +78,7 @@ def invalid_data(_: Request, __: Exception):
 
 
 @app.get("/health")
+@app.head("/health", include_in_schema=False)  # uptime monitors ask with HEAD
 def health_check():
     return {"status": "ok", "app": settings.APP_NAME}
 

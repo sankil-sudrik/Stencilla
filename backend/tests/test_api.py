@@ -47,6 +47,7 @@ def auth(client):
 
 def test_health(client):
     assert client.get("/health").status_code == 200
+    assert client.head("/health").status_code == 200
 
 
 def test_auth_rejects_bad_credentials(client, auth):
