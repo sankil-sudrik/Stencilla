@@ -40,6 +40,7 @@ import com.stencilla.app.ui.components.mainShade
 import com.stencilla.app.ui.components.shade
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
+import com.stencilla.app.ui.designsystem.components.InkButton
 import com.stencilla.app.util.ImageFileUtil
 import androidx.compose.ui.text.style.TextAlign
 import java.io.File
@@ -69,11 +70,7 @@ fun ItemDetailScreen(onBack: () -> Unit, onAddPhoto: (String) -> Unit, viewModel
         ) {
             Picture(item, viewModel) { onAddPhoto(item.id) }
             Stats(item)
-            if (item.needsClarification) FormCard {
-                Heading("The AI wasn't sure")
-                Text(item.clarificationQuestion ?: "Please check the details below.", fontSize = 13.sp, color = SColors.G2)
-                TextButton(onClick = { viewModel.editTags { this } }) { Text("Looks right", color = SColors.BrandDark) }
-            }
+            Check(item, viewModel)
             Tags(item, viewModel::editTags)
             Details(item, viewModel)
             OwnerDetails(item, viewModel::edit)
@@ -125,6 +122,44 @@ private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel, on
     }
 }
 
+/** Asks whether the AI read a new piece correctly. If not, now or later, its photo on this phone is read again. */
+@Composable
+private fun Check(item: ClothingItemEntity, viewModel: ItemDetailViewModel) {
+    val reading by viewModel.reading.collectAsState()
+    var wrong by rememberSaveable { mutableStateOf(false) }
+    var note by rememberSaveable { mutableStateOf("") }
+    val photo = remember(item.localImagePath) { File(ImageFileUtil.originalPath(item.localImagePath)).takeIf { it.exists() } }
+    if (!wrong && !item.needsClarification) {
+        if (photo != null) TextButton({ wrong = true }, Modifier.fillMaxWidth()) { Text("The AI read it wrong", fontSize = 13.sp, color = SColors.BrandDark) }
+        return
+    }
+    FormCard {
+        Heading(if (wrong) "What is wrong?" else "Did the AI read it right?")
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (photo != null) AsyncImage(
+                model = photo, contentDescription = "Your photo", contentScale = ContentScale.Fit,
+                modifier = Modifier.width(84.dp).height(104.dp).clip(SShapes.Sheet).background(SColors.PhotoBg),
+            )
+            Text(
+                if (wrong) "Your photo is read again. All details below are replaced" + (if (item.goesOnMannequin) " and a new mannequin picture is drawn." else ".")
+                else item.clarificationQuestion ?: "Compare your photo with the details below.",
+                fontSize = 13.sp, color = SColors.G2,
+            )
+        }
+        if (wrong) Field("For example: it is a dress, not a top (optional)", note, { note = it.take(300) }, lines = 2)
+        reading.error?.let { Text(it, fontSize = 12.sp, color = SColors.Error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (wrong) {
+                InkButton("Cancel", { wrong = false }, Modifier.weight(1f), enabled = !reading.busy, outlined = true)
+                InkButton(if (reading.busy) "Reading…" else "Read again", { viewModel.readAgain(note) { wrong = false; note = "" } }, Modifier.weight(1f), enabled = !reading.busy)
+            } else {
+                if (photo != null) InkButton("It's wrong", { wrong = true }, Modifier.weight(1f), outlined = true)
+                InkButton("Looks right", { viewModel.editTags { this } }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 @Composable
 private fun Stats(item: ClothingItemEntity) {
     val price = item.purchasePriceCents
@@ -145,7 +180,9 @@ private fun Tags(item: ClothingItemEntity, edit: (ClothingItemEntity.() -> Cloth
         if (v != null) edit { copy(category = v, fit = fit?.takeIf { f -> StyleOptions.itemFits(v).any { it.value == f } }) }
     }
     ExpandableRow("Type", { Value(item.subcategory?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }) }) {
-        Field("For example t-shirt, saree or sneakers", item.subcategory.orEmpty(), { v -> edit { copy(subcategory = v.take(60).ifBlank { null }) } })
+        val types = StyleOptions.itemTypes(item.category)
+        if (types.isNotEmpty()) Chips("", types, item.subcategory?.replace('_', ' ')?.lowercase()) { v -> edit { copy(subcategory = v) } }
+        Field(if (types.isEmpty()) "For example t-shirt, saree or sneakers" else "Or type another one", item.subcategory.orEmpty(), { v -> edit { copy(subcategory = v.take(60).ifBlank { null }) } })
     }
     // A colour picked by name replaces the shade read from the photo.
     ChoiceRow("Main colour", StyleOptions.colors, item.colorPrimary, item.mainShade) { v -> edit { copy(colorPrimary = v, colorPrimaryHex = null) } }
@@ -154,7 +191,7 @@ private fun Tags(item: ClothingItemEntity, edit: (ClothingItemEntity.() -> Cloth
     }
     ChoiceRow("Pattern", StyleOptions.patterns, item.pattern) { v -> edit { copy(pattern = v) } }
     ChoiceRow("Material", StyleOptions.materials, item.material) { v -> edit { copy(material = v) } }
-    if (fits.isNotEmpty()) ChoiceRow("Fit", fits, item.fit) { v -> edit { copy(fit = v) } }
+    if (fits.isNotEmpty()) ChoiceRow(if (item.category == "bottom") "Cut" else "Fit", fits, item.fit) { v -> edit { copy(fit = v) } }
     ChoiceRow("Formality", StyleOptions.itemFormalities, item.formality) { v -> edit { copy(formality = v) } }
     ChoiceRow("Season", StyleOptions.itemSeasons, item.season) { v -> edit { copy(season = v) } }
 }
@@ -163,7 +200,8 @@ private fun Tags(item: ClothingItemEntity, edit: (ClothingItemEntity.() -> Cloth
 @Composable
 private fun Details(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = FormCard {
     val reading by viewModel.reading.collectAsState()
-    val details = item.details()
+    val details = item.details().toMap()
+    val options = StyleOptions.itemDetails(item.category).toMap()
     Heading("Details from the photo")
     if (details.isEmpty()) {
         Text(item.aiImageDescription ?: "No details yet.", fontSize = 13.sp, color = SColors.G2)
@@ -171,13 +209,21 @@ private fun Details(item: ClothingItemEntity, viewModel: ItemDetailViewModel) = 
             Text(if (reading.busy) "Looking at the photo…" else "Read every detail from the photo", fontSize = 13.sp, color = SColors.BrandDark)
         }
         reading.error?.let { Text(it, fontSize = 12.sp, color = SColors.Error) }
-    } else {
+    }
+    // The one sentence that older pieces have would be lost by adding a detail: those are read again first.
+    if (details.isNotEmpty() || item.aiImageDescription == null && options.isNotEmpty()) {
         Text(
             if (item.goesOnMannequin) "Tap a line to correct it, then tap \"Draw again\" under the picture." else "Tap a line to correct it.",
             fontSize = 12.sp, color = SColors.G3,
         )
-        details.forEachIndexed { n, (label, value) ->
-            key(n) { ExpandableRow(label, { Value(value.ifBlank { null }) }) { Field("What it looks like", value, { v -> viewModel.editDetail(n, v) }, lines = 2) } }
+        (details.keys - options.keys + options.keys).forEach { label ->
+            key(label) {
+                val value = details[label].orEmpty()
+                ExpandableRow(if (label == "Neckline") "Collar or neckline" else label, { Value(value.replaceFirstChar { it.uppercase() }.ifBlank { null }) }) {
+                    options[label]?.let { Chips("", it, value.lowercase()) { v -> viewModel.editDetail(label, if (v == value.lowercase()) "" else v) } }
+                    Field(if (label in options) "Or describe it yourself" else "What it looks like", value, { v -> viewModel.editDetail(label, v) }, lines = 2)
+                }
+            }
         }
     }
 }

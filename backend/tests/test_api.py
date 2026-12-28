@@ -114,7 +114,10 @@ def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
         {"category": "shoes", "box": [0, 0, 1500, 900]}, "not a piece",
     ]}
 
-    def answer(**_):
+    asked = []
+
+    def answer(**request):
+        asked.append(request["messages"][0]["content"][1]["text"])
         message = types.SimpleNamespace(content=json.dumps(reply))
         return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
 
@@ -126,6 +129,10 @@ def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
     assert [p["ai_image_description"] for p in pieces] == ["Neckline: ribbed polo collar\nClosure: 3 white buttons", None, None]
     main = client.post("/wardrobe/tag", files=photo, headers=auth).json()  # what app versions up to 6 ask
     assert (main["subcategory"], main["color_primary"]) == ("polo", "navy") and "box" not in main
+    again = {"correction": 'Read as "navy polo". The owner says: it is a dress'}
+    assert client.post("/wardrobe/pieces", files=photo, data=again, headers=auth).status_code == 200
+    assert "it is a dress" in asked[-1] and "earlier reading" not in asked[0]
+    assert client.post("/wardrobe/pieces", files=photo, data={"correction": "x" * 601}, headers=auth).status_code == 422
     reply["pieces"] = []
     assert client.post("/wardrobe/pieces", files=photo, headers=auth).status_code == 502
     assert client.post("/wardrobe/pieces", files=photo).status_code == 403

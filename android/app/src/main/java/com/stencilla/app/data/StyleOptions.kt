@@ -104,6 +104,100 @@ object StyleOptions {
         "top", "dress", "outerwear" -> upperFits
         else -> emptyList()
     }
+
+    /** Common types for a kind of clothing. The AI, or the owner by typing, can also name another one. */
+    fun itemTypes(category: String?): List<ChipOption> = when (category) {
+        "top" -> words(
+            "T-shirt", "Long-sleeve t-shirt", "Polo shirt", "Henley", "Tank top", "Crop top", "Oxford shirt", "Dress shirt", "Casual shirt", "Denim shirt",
+            "Flannel shirt", "Camp-collar shirt", "Overshirt", "Blouse", "Tunic", "Kurta", "Sweater", "Cardigan", "Sweatshirt", "Hoodie", "Vest",
+        )
+        "bottom" -> words(
+            "Jeans", "Chinos", "Dress trousers", "Cargo pants", "Joggers", "Track pants", "Leggings", "Linen pants", "Culottes", "Palazzo pants",
+            "Shorts", "Denim shorts", "Mini skirt", "Midi skirt", "Maxi skirt", "Pleated skirt", "Churidar", "Salwar", "Dhoti",
+        )
+        "dress" -> words(
+            "Shirt dress", "T-shirt dress", "A-line dress", "Bodycon dress", "Wrap dress", "Slip dress", "Sundress", "Sheath dress", "Maxi dress", "Gown",
+            "Jumpsuit", "Romper", "Saree", "Lehenga", "Anarkali", "Kurta set",
+        )
+        "outerwear" -> words(
+            "Blazer", "Suit jacket", "Denim jacket", "Leather jacket", "Bomber jacket", "Biker jacket", "Puffer jacket", "Windbreaker", "Fleece jacket",
+            "Trench coat", "Overcoat", "Parka", "Raincoat", "Gilet", "Nehru jacket", "Sherwani", "Shrug",
+        )
+        "shoes" -> words(
+            "Sneakers", "Running shoes", "Loafers", "Oxfords", "Derbies", "Monk straps", "Chelsea boots", "Ankle boots", "Knee-high boots", "Hiking boots",
+            "Pumps", "Stilettos", "Block heels", "Wedges", "Ballet flats", "Sandals", "Slides", "Flip-flops", "Espadrilles", "Juttis", "Kolhapuris",
+        )
+        "bag" -> words("Tote", "Backpack", "Crossbody bag", "Shoulder bag", "Handbag", "Clutch", "Messenger bag", "Laptop bag", "Duffel bag", "Belt bag")
+        "watch" -> words("Analog watch", "Digital watch", "Smartwatch", "Chronograph", "Dive watch", "Dress watch")
+        "jewelry" -> words("Ring", "Necklace", "Chain", "Pendant", "Stud earrings", "Hoop earrings", "Drop earrings", "Jhumkas", "Bracelet", "Bangle", "Anklet", "Brooch")
+        "belt" -> words("Dress belt", "Casual belt", "Braided belt", "Canvas belt", "Chain belt")
+        "eyewear" -> words("Aviators", "Wayfarers", "Round glasses", "Rectangular glasses", "Cat-eye glasses", "Clubmasters", "Sports sunglasses")
+        "headwear" -> words("Baseball cap", "Beanie", "Bucket hat", "Fedora", "Sun hat", "Beret", "Turban")
+        "scarf" -> words("Scarf", "Stole", "Shawl", "Dupatta", "Silk square", "Muffler")
+        "accessory" -> words("Tie", "Bow tie", "Pocket square", "Cufflinks", "Gloves", "Socks", "Suspenders", "Hair accessory")
+        else -> emptyList()
+    }
+
+    private val sleeves = "Sleeves" to words("Sleeveless", "Spaghetti straps", "Cap", "Short", "Elbow length", "Three-quarter", "Long", "Raglan, long", "Puff", "Bell", "Rolled up")
+    private val cuffs = "Cuffs" to words("Plain", "One button", "Two buttons", "French cuffs", "Ribbed", "Elastic")
+    private val hem = "Hem" to words("Straight", "Curved", "High-low", "Ribbed", "Side slits", "Asymmetric", "Raw")
+    private val distressing = "Distressing" to words("No rips", "Light fading", "Ripped knees", "Heavily ripped", "Frayed hem")
+
+    /** Common answers for the details the AI looks for, by the name it gives them (see _DETAILS in groq_service.py). */
+    fun itemDetails(category: String?): List<Pair<String, List<ChipOption>>> = when (category) {
+        "top" -> listOf(
+            "Neckline" to words(
+                "Crew neck", "V-neck", "Scoop neck", "Boat neck", "Square neck", "Henley neck", "Mock neck", "Turtleneck", "Off-shoulder", "Halter neck", "Hood",
+                "Polo collar", "Point collar", "Spread collar", "Button-down collar", "Band collar", "Camp collar", "Wing collar", "Peter Pan collar",
+            ),
+            sleeves, cuffs,
+            "Closure" to words("Pullover", "Full button front", "Two-button placket", "Three-button placket", "Hidden buttons", "Snap buttons", "Half zip", "Full zip", "Wrap", "Back zip"),
+            "Pockets" to words("No pockets", "One chest pocket", "Two chest pockets", "Kangaroo pocket", "Side pockets"),
+            hem, "Length" to words("Cropped", "At the waist", "At the hip", "Below the hip", "At the knee"),
+        )
+        "bottom" -> listOf(
+            "Waist" to words("Low rise", "Mid rise", "High rise", "Elastic waistband", "Drawstring waist", "Single pleats", "Double pleats", "Paperbag waist"),
+            "Closure" to words("Button and zip fly", "Button fly", "Hook and zip", "Side zip", "Drawstring", "Pull-on"),
+            "Wash" to words("Light wash", "Mid wash", "Dark wash", "Raw indigo", "Black", "Grey wash", "White", "Acid wash", "Stone wash"),
+            distressing,
+            "Pockets" to words("Five pockets", "Slant pockets", "Cargo pockets", "Patch pockets", "Back welt pockets", "No pockets"),
+            "Hem" to words("Plain", "Turn-up cuffs", "Rolled", "Raw", "Elastic cuffs", "Split hem", "Zip hem"),
+            "Length" to words("Above the knee", "At the knee", "Mid calf", "Cropped at the ankle", "Ankle length", "Full length", "Floor length"),
+        )
+        "dress" -> listOf(
+            "Neckline" to words(
+                "Crew neck", "V-neck", "Scoop neck", "Square neck", "Boat neck", "Sweetheart", "Halter neck", "Off-shoulder", "One-shoulder", "Strapless",
+                "High neck", "Shirt collar", "Band collar",
+            ),
+            sleeves, "Closure" to words("Pull-on", "Back zip", "Side zip", "Full button front", "Wrap tie", "Back hooks", "Draped"),
+            "Waist" to words("Natural waist", "Empire waist", "Drop waist", "Belted", "Elastic waist", "No waist seam"),
+            hem, "Length" to words("Mini", "At the knee", "Midi", "Ankle length", "Floor length"),
+        )
+        "outerwear" -> listOf(
+            "Neckline" to words("Notch lapel", "Peak lapel", "Shawl lapel", "Shirt collar", "Stand collar", "Ribbed collar", "Biker collar", "Hood", "Fur-trimmed hood", "Collarless"),
+            sleeves, cuffs,
+            "Closure" to words("One button", "Two buttons", "Three buttons", "Double-breasted", "Full zip", "Asymmetric zip", "Snap buttons", "Toggles", "Belted", "Open front"),
+            "Pockets" to words("Flap pockets", "Patch pockets", "Welt pockets", "Zip pockets", "Chest and side pockets", "No pockets"),
+            "Length" to words("Cropped", "At the waist", "At the hip", "Mid thigh", "At the knee", "Below the knee"),
+        )
+        "shoes" -> listOf(
+            "Height" to words("Low top", "Mid top", "High top", "Ankle high", "Knee high"),
+            "Toe" to words("Round toe", "Pointed toe", "Square toe", "Almond toe", "Open toe", "Peep toe", "Cap toe"),
+            "Heel" to words("Flat", "Low block heel, 3 cm", "Block heel, 6 cm", "Kitten heel, 4 cm", "Stiletto, 9 cm", "Wedge", "Platform"),
+            "Sole" to words("Thin flat sole", "Rubber cupsole", "Chunky sole", "Running sole", "Lug sole", "Gum sole", "Leather sole"),
+            "Closure" to words("Laces", "Slip-on", "Velcro straps", "Buckle", "Ankle strap", "Side zip", "Elastic sides", "Double monk strap"),
+        )
+        "watch" -> listOf(
+            "Shape" to words("Round case", "Square case", "Rectangular case", "Tonneau case"),
+            "Strap" to words("Leather strap", "Metal bracelet", "Mesh band", "Rubber strap", "Fabric strap"),
+        )
+        "bag" -> listOf(
+            "Size" to words("Mini", "Small", "Medium", "Large"),
+            "Strap" to words("Top handles", "Shoulder strap", "Crossbody strap", "Chain strap", "Two back straps", "No strap"),
+        )
+        "eyewear" -> listOf("Shape" to words("Aviator", "Wayfarer", "Round", "Rectangular", "Square", "Cat-eye", "Oval"))
+        else -> emptyList()
+    }
     val itemFormalities = options("Casual", "Smart casual", "Business casual", "Formal", "Athletic", "Loungewear")
     val conditions = options("New", "Good", "Worn", "Needs repair")
     val availabilities = options("Available", "Unavailable", "Lent out")

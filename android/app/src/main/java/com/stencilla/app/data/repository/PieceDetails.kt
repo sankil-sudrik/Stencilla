@@ -15,11 +15,20 @@ fun ClothingItemEntity.details(): List<Pair<String, String>> =
 
 internal fun List<Pair<String, String>>.asDescription() = joinToString("\n") { (label, value) -> "$label: $value" }.ifEmpty { null }
 
+/** Sets one detail. One the AI did not see goes first: when there is no room for all in the picture request, the last ones are left out. */
+internal fun ClothingItemEntity.withDetail(label: String, value: String): ClothingItemEntity {
+    val text = value.replace('\n', ' ').take(200)
+    val before = details()
+    val after = if (before.any { it.first == label }) before.map { if (it.first == label) label to text else it } else listOf(label to text) + before
+    return copy(aiImageDescription = after.asDescription())
+}
+
 /** The description without what the owner's change from [before] contradicts. */
 internal fun ClothingItemEntity.descriptionAfter(before: ClothingItemEntity): String? {
     fun changed(vararg tags: (ClothingItemEntity) -> String?) = tags.any { it(this) != it(before) }
     val wrong = setOfNotNull(
         "Style".takeIf { changed({ it.category }, { it.subcategory }, { it.fit }) },
+        "Leg".takeIf { changed({ it.category }, { it.fit }) },
         "Colours".takeIf { changed({ it.colorPrimary }, { it.colorSecondary }) },
         "Pattern".takeIf { changed({ it.pattern }) },
         "Fabric".takeIf { changed({ it.material }) },

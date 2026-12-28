@@ -1,7 +1,9 @@
 package com.stencilla.app
 
 import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.data.repository.looksLikeSame
+import com.stencilla.app.data.repository.withTags
 import com.stencilla.app.ui.closet.FoundPiece
 import com.stencilla.app.util.ImageFileUtil
 import org.junit.Assert.assertEquals
@@ -23,6 +25,19 @@ class FoundPiecesTest {
         assertFalse(looksLikeSame(tee, tee.copy(subcategory = "polo")))
         assertFalse(looksLikeSame(tee, tee.copy(category = "dress")))
         assertFalse(looksLikeSame(tee.copy(colorPrimary = null, colorPrimaryHex = null), tee.copy(colorPrimary = null, colorPrimaryHex = null)))
+    }
+
+    @Test fun `reading a photo again replaces what the AI saw and nothing else`() {
+        val worn = tee.copy(brand = "Acme", size = "M", wearCount = 4, isFavorite = true, laundryState = "dirty", aiImageDescription = "Neckline: crew neck", fit = "slim")
+        val read = worn.withTags(ClothingTagResponse(category = "dress", subcategory = "shirt dress", colorPrimary = "green"))
+        assertEquals(
+            worn.copy(
+                category = "dress", subcategory = "shirt dress", colorPrimary = "green", colorPrimaryHex = null, pattern = null, fit = null,
+                aiImageDescription = null, needsClarification = true,
+            ),
+            read,
+        )
+        assertEquals("top", worn.withTags(ClothingTagResponse()).category)
     }
 
     @Test fun `a new photo goes into the piece that lost its own`() {

@@ -130,8 +130,8 @@ def _describe(details: object) -> str | None:
     return (text if len(text) <= MAX_DESCRIPTION else text[:MAX_DESCRIPTION].rsplit("\n", 1)[0]) or None
 
 
-def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg") -> list[dict]:
-    """The tags of every piece in the photo and where it is, the main one first."""
+def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg", correction: str | None = None) -> list[dict]:
+    """The tags of every piece in the photo and where it is, the main one first. correction: what an earlier reading got wrong."""
     b64 = base64.standard_b64encode(image_bytes).decode()
     prompt = (
         "You are a fashion AI that catalogues clothes. Find every separate piece of clothing or accessory that is clearly "
@@ -159,6 +159,11 @@ def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg") -> list[di
         "fit depends on category. For bottom: skinny, slim, straight, tapered, bootcut, flared, wide_leg, baggy. "
         "For top, dress or outerwear: slim, fitted, regular, relaxed, loose, oversized. For anything else: null."
     )
+    if correction:
+        prompt += (
+            " An earlier reading of this photo was wrong. Look at the photo afresh, list the piece that this is about first, "
+            "and trust the owner about it, but keep to the format above. " + json.dumps(correction, ensure_ascii=False)
+        )
     try:
         resp = _groq().chat.completions.create(
             model=settings.GROQ_VISION_MODEL,

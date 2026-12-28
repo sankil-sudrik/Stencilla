@@ -5,11 +5,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stencilla.app.data.local.db.ClothingItemEntity
+import com.stencilla.app.data.local.db.title
 import com.stencilla.app.data.repository.MannequinRepository
 import com.stencilla.app.data.repository.WardrobeRepository
-import com.stencilla.app.data.repository.asDescription
 import com.stencilla.app.data.repository.descriptionAfter
-import com.stencilla.app.data.repository.details
+import com.stencilla.app.data.repository.withDetail
+import com.stencilla.app.data.repository.withTags
 import com.stencilla.app.util.ApiErrorParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -71,14 +72,32 @@ class ItemDetailViewModel @Inject constructor(
     private val _reading = MutableStateFlow(Reading())
     val reading: StateFlow<Reading> = _reading.asStateFlow()
 
-    fun readDetails() {
+    /** For pieces from before version 8, which were described in one short sentence. */
+    fun readDetails() = read { item ->
+        val read = repository.readAgain(context, item).aiImageDescription ?: error("No details could be read from this photo.")
+        edit { copy(aiImageDescription = read) }
+    }
+
+    /** The owner says the AI read this piece wrongly: reads the photo again and draws it anew. */
+    fun readAgain(wrong: String, onDone: () -> Unit) = read { item ->
+        val correction = "It was read as: ${item.title.take(100)}." + if (wrong.isBlank()) "" else " The owner says: ${wrong.trim()}"
+        val tags = repository.readAgain(context, item, correction)
+        val changed = (_item.value ?: item).withTags(tags)   // what was typed meanwhile stays
+        _item.value = changed
+        withContext(NonCancellable) {
+            repository.updateItem(changed)
+            mannequins.drawAgain(changed)   // also removes the wrong picture when it turns out to be an accessory
+        }
+        onDone()
+    }
+
+    private fun read(action: suspend (ClothingItemEntity) -> Unit) {
         val item = _item.value ?: return
         if (_reading.value.busy) return
         _reading.value = Reading(busy = true)
         viewModelScope.launch {
             _reading.value = try {
-                val read = repository.readDetails(context, item)
-                edit { copy(aiImageDescription = read) }
+                action(item)
                 Reading()
             } catch (e: CancellationException) {
                 throw e
@@ -88,9 +107,7 @@ class ItemDetailViewModel @Inject constructor(
         }
     }
 
-    fun editDetail(index: Int, value: String) = edit {
-        copy(aiImageDescription = details().mapIndexed { i, line -> if (i == index) line.first to value.replace('\n', ' ').take(200) else line }.asDescription())
-    }
+    fun editDetail(label: String, value: String) = edit { withDetail(label, value) }
 
     /** A corrected tag also answers the AI's question, and drops the details that it contradicts. */
     fun editTags(change: ClothingItemEntity.() -> ClothingItemEntity) = edit {

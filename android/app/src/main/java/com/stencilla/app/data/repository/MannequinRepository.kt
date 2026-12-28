@@ -28,6 +28,7 @@ import retrofit2.HttpException
 import java.io.File
 import java.net.ConnectException
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +45,9 @@ class MannequinRepository @Inject constructor(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
+
+    /** Pieces that were changed while their picture was being drawn. */
+    private val outdated: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Runs as long as the app is open. */
     suspend fun drawAll() = withContext(Dispatchers.IO) {
@@ -101,12 +105,15 @@ class MannequinRepository @Inject constructor(
         }
     }
 
-    private suspend fun drawPicture(item: ClothingItemEntity) {
+    private suspend fun drawPicture(waiting: ClothingItemEntity) {
+        outdated -= waiting.id
+        val item = dao.getById(waiting.id) ?: return
         val piece = ImageFileUtil.piecePhoto(item.localImagePath)
         val images = listOf(ImageFileUtil.smallJpeg(context, piece, PHOTO_SIZE), ImageFileUtil.crop(context, piece, closeUp(item.category), PHOTO_SIZE))
             .map { ImageFileUtil.jpegPart("images", it ?: error("A clothing photo could not be opened.")) }
         val slot = PictureSlotDto(item.category?.take(20)?.ifBlank { null } ?: "accessory", item.pictureText(hasPhoto = true, limit = MAX_TEXT), 0)
         val bytes = api.createOutfitPicture(Json.encodeToString(listOf(slot)).toRequestBody("text/plain".toMediaType()), images).use { it.bytes() }
+        if (item.id in outdated) return   // read again meanwhile: this shows the wrong design
 
         val worn = File(ImageFileUtil.originalPath(item.localImagePath) + WORN)
         val partial = File(worn.path + ".part")
@@ -123,6 +130,7 @@ class MannequinRepository @Inject constructor(
 
     suspend fun drawAgain(item: ClothingItemEntity) {
         val shown = dao.getById(item.id)?.localImagePath ?: return
+        outdated += item.id
         photos.deleteCopies(setOf("worn-${item.id}"), File(ImageFileUtil.originalPath(shown) + WORN))
         _state.update { it.copy(failures = it.failures - item.id, redraws = it.redraws + 1) }
         dao.setPhoto(item.id, ImageFileUtil.piecePhoto(shown).path)   // also wakes drawAll()

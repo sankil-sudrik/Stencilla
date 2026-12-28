@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from app.api.deps import get_current_user
 from app.api.routes.verifier import SIGS
@@ -16,6 +16,7 @@ router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 @router.post("/pieces", response_model=FoundPieces)
 async def tag_pieces(
     image: UploadFile = File(...),
+    correction: str | None = Form(None, max_length=600),
     current_user: User = Depends(get_current_user),
 ):
     """The tags of every piece in the photo and where it is. The photo is not stored."""
@@ -30,7 +31,7 @@ async def tag_pieces(
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
     try:
         return await run_in_threadpool(twice, "Clothing recognition", lambda: FoundPieces(
-            pieces=find_pieces(image_bytes, content_type=content_type)))
+            pieces=find_pieces(image_bytes, content_type=content_type, correction=correction)))
     except AIServiceError as exc:
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
 

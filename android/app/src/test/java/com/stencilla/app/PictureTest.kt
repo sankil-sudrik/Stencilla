@@ -1,5 +1,6 @@
 package com.stencilla.app
 
+import com.stencilla.app.data.StyleOptions
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.repository.backupJson
 import com.stencilla.app.data.repository.descriptionAfter
@@ -10,8 +11,10 @@ import com.stencilla.app.data.repository.pictureText
 import com.stencilla.app.data.repository.sharePhotos
 import com.stencilla.app.data.repository.photoKey
 import com.stencilla.app.data.repository.toBackup
+import com.stencilla.app.data.repository.withDetail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PictureTest {
@@ -54,6 +57,20 @@ class PictureTest {
         val old = shirt.copy(aiImageDescription = "White oxford shirt with a button-down collar.")
         assertEquals(emptyList<Any>(), old.details())
         assertEquals(null, old.copy(material = "linen").descriptionAfter(old))
+    }
+
+    @Test
+    fun `a picked detail replaces what the AI saw or is added first`() {
+        val jeans = piece("bottom").copy(fit = "straight", aiImageDescription = "Style: straight jeans\nLeg: straight\nWash: mid blue")
+        assertEquals("Style: straight jeans\nLeg: straight\nWash: dark wash", jeans.withDetail("Wash", "dark wash").aiImageDescription)
+        assertEquals("Waist: high rise\n" + jeans.aiImageDescription, jeans.withDetail("Waist", "high rise").aiImageDescription)
+        assertEquals("Wash: mid blue", jeans.copy(fit = "bootcut").descriptionAfter(jeans))
+        StyleOptions.itemCategories.map { it.value }.forEach { category ->
+            assertTrue(category, StyleOptions.itemTypes(category).isNotEmpty())
+            StyleOptions.itemDetails(category).forEach { (label, options) ->
+                options.forEach { assertEquals(listOf(label to it.value), piece(category).withDetail(label, it.value).details()) }
+            }
+        }
     }
 
     @Test

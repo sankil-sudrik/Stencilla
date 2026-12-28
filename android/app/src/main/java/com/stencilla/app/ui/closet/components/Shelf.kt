@@ -81,7 +81,8 @@ fun SelectedPiece(item: ClothingItemEntity, onOpen: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(item.title, style = heading(20), color = SColors.G1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(if (item.wearCount == 1) "Worn once" else "Worn ${item.wearCount} times", style = BodyText, color = SColors.G3)
+            if (item.needsClarification) Text("Read right?", style = BodyText, color = SColors.BrandDark)
+            else Text(if (item.wearCount == 1) "Worn once" else "Worn ${item.wearCount} times", style = BodyText, color = SColors.G3)
             Icon(StencillaIcons.ChevronRight, "Open", tint = SColors.G1)
         }
     }

@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -63,23 +65,9 @@ class WardrobeRepository @Inject constructor(
                     id = UUID.randomUUID().toString(),
                     localImagePath = picture.path,
                     onDeviceLabel = onDeviceLabeler.labelImage(context, Uri.fromFile(picture)),
-                    category = tags.category,
-                    subcategory = tags.subcategory,
-                    colorPrimary = tags.colorPrimary,
-                    colorSecondary = tags.colorSecondary,
-                    colorPrimaryHex = tags.colorPrimaryHex,
-                    colorSecondaryHex = tags.colorSecondaryHex,
-                    pattern = tags.pattern,
-                    formality = tags.formality,
-                    season = tags.season,
-                    material = tags.material,
-                    fit = tags.fit,
                     condition = "good",
-                    aiImageDescription = tags.aiImageDescription,
-                    needsClarification = tags.needsClarification,
-                    clarificationQuestion = tags.clarificationQuestion,
                     aiTagged = true, // means "has tags": outfits only use items with this set
-                )
+                ).withTags(tags).copy(needsClarification = found.isNotEmpty())
             }
         } catch (error: Exception) {
             pictures.forEach { it.delete() }
@@ -114,12 +102,12 @@ class WardrobeRepository @Inject constructor(
     /** The piece in the closet that [piece] seems to be, if any. */
     suspend fun twinOf(piece: ClothingItemEntity): ClothingItemEntity? = dao.getAll().find { looksLikeSame(piece, it) }
 
-    /** Looks at the stored photo of [item] again: pieces from before version 8 were described in one short sentence. */
-    suspend fun readDetails(context: Context, item: ClothingItemEntity): String = withContext(Dispatchers.IO) {
+    /** Looks at the stored photo of [item] again. [correction] tells the AI what it got wrong; the piece may then be of another category. */
+    suspend fun readAgain(context: Context, item: ClothingItemEntity, correction: String? = null): ClothingTagResponse = withContext(Dispatchers.IO) {
         val photo = ImageFileUtil.smallJpeg(context, File(ImageFileUtil.originalPath(item.localImagePath)), ImageFileUtil.STORED_SIZE)
             ?: error("The photo of this piece could not be opened.")
-        val found = api.findPieces(ImageFileUtil.jpegPart("image", photo)).pieces
-        (found.find { it.category == item.category } ?: found.firstOrNull())?.aiImageDescription ?: error("No details could be read from this photo.")
+        val found = api.findPieces(ImageFileUtil.jpegPart("image", photo), correction?.toRequestBody("text/plain".toMediaType())).pieces
+        found.find { correction == null && it.category == item.category } ?: found.firstOrNull() ?: error("No details could be read from this photo.")
     }
 
     suspend fun getItem(id: String): ClothingItemEntity? = dao.getById(id)
@@ -184,6 +172,24 @@ class WardrobeRepository @Inject constructor(
         const val CUT_TRIES = 10
     }
 }
+
+/** Everything the AI reads from a photo, and the question whether it is right. What only the owner knows stays. */
+internal fun ClothingItemEntity.withTags(tags: ClothingTagResponse) = copy(
+    category = tags.category ?: category,
+    subcategory = tags.subcategory,
+    colorPrimary = tags.colorPrimary,
+    colorSecondary = tags.colorSecondary,
+    colorPrimaryHex = tags.colorPrimaryHex,
+    colorSecondaryHex = tags.colorSecondaryHex,
+    pattern = tags.pattern,
+    formality = tags.formality,
+    season = tags.season,
+    material = tags.material,
+    fit = tags.fit,
+    aiImageDescription = tags.aiImageDescription,
+    needsClarification = true,
+    clarificationQuestion = tags.clarificationQuestion,
+)
 
 /** Goes by the details the AI saw, so it is only a reason to ask the user. */
 internal fun looksLikeSame(a: ClothingItemEntity, b: ClothingItemEntity): Boolean {

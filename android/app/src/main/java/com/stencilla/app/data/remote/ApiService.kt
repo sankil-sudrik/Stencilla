@@ -39,7 +39,7 @@ interface ApiService {
     // ─── Wardrobe ────────────────────────────────────────────────────────────
     @Multipart
     @POST("wardrobe/pieces")
-    suspend fun findPieces(@Part image: MultipartBody.Part): FoundPiecesResponse
+    suspend fun findPieces(@Part image: MultipartBody.Part, @Part("correction") correction: RequestBody? = null): FoundPiecesResponse
 
     @POST("wardrobe/analytics")
     suspend fun getWardrobeAnalytics(@Body request: WardrobeAnalyticsRequestDto): WardrobeAnalyticsResponseDto

@@ -21,8 +21,8 @@ android {
         applicationId  = "com.stencilla.app"
         minSdk         = 26        // Required for java.time APIs (no coreLibDesugaring needed)
         targetSdk      = 35
-        versionCode    = 6
-        versionName    = "1.3.2"
+        versionCode    = 7
+        versionName    = "1.3.3"
     }
 
     if (keystoreFile.exists()) {
