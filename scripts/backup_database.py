@@ -62,6 +62,8 @@ def restore(conn, file: Path) -> None:
                 raise SystemExit(f"Table {name} is not empty: nothing was changed. Restore into a new database.")
             if not rows:
                 continue
+            for column in rows[0]:  # an older database can have columns that a new one no longer gets
+                cur.execute(sql.SQL("ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} TEXT").format(table, sql.Identifier(column)))
             columns = sql.SQL(", ").join(map(sql.Identifier, rows[0]))
             cur.execute(sql.SQL("INSERT INTO {t} ({c}) SELECT {c} FROM json_populate_recordset(NULL::{t}, %s)").format(t=table, c=columns),
                         [json.dumps(rows)])
