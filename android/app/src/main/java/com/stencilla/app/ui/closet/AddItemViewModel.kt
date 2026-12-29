@@ -96,6 +96,7 @@ class AddItemViewModel @Inject constructor(
             try {
                 val (chosen, rest) = current.found.partition { it.picked }
                 val (refilled, skipped) = rest.partition { it.refills }
+                wardrobeRepository.checkRoom(chosen.size)
                 wardrobeRepository.save(context, chosen.map { it.item })
                 refilled.forEach { wardrobeRepository.refill(it.twin!!, it.item) }
                 wardrobeRepository.discard(skipped.map { it.item })

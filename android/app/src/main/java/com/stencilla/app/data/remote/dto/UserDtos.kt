@@ -50,3 +50,33 @@ data class ProfileDto(
     @SerialName("budget_range") val budgetRange: String? = null,
     @SerialName("favorite_brands") val favoriteBrands: String? = null,
 )
+
+/** What a plan gives and costs; null: no limit. */
+@Serializable
+data class PlanDto(
+    val name: String,
+    @SerialName("price_month") val priceMonth: Int, // rupees
+    @SerialName("price_year") val priceYear: Int,
+    val pieces: Int? = null,
+    @SerialName("pictures_month") val picturesMonth: Int,
+    @SerialName("pictures_day") val picturesDay: Int? = null,
+    @SerialName("scans_month") val scansMonth: Int,
+    @SerialName("suggestions_day") val suggestionsDay: Int,
+    @SerialName("tips_day") val tipsDay: Int,
+    @SerialName("pictures_first_month") val picturesFirstMonth: Int? = null,
+    @SerialName("scans_first_month") val scansFirstMonth: Int? = null,
+)
+
+/** The plan this person is on, what they have used of it, and all plans. */
+@Serializable
+data class MyPlanDto(
+    val plan: PlanDto, // with the limits of this month
+    @SerialName("plus_until") val plusUntil: String? = null,
+    @SerialName("month_ends") val monthEnds: String, // the day the next one starts
+    val pieces: Int,
+    @SerialName("pictures_month") val picturesMonth: Int,
+    @SerialName("pictures_today") val picturesToday: Int,
+    @SerialName("scans_month") val scansMonth: Int,
+    @SerialName("suggestions_today") val suggestionsToday: Int,
+    val plans: List<PlanDto>,
+)

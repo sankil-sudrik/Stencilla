@@ -41,11 +41,19 @@ class PlannerRepository @Inject constructor(
         return dao.getByMonth(prefix)
     }
 
-    /** Sends events saved offline, then fetches all from the server. */
+    /** Fetches all events from the server and sends it those saved offline. */
     suspend fun sync() = syncLock.withLock {
         try {
-            dao.getAll().filter { it.serverId == null }.forEach { push(it) }
             val remote = api.listEvents()
+            val events = dao.getAll()
+            val unknown = remote.filter { dto -> events.none { it.serverId == dto.id } }.toMutableList()
+            events.filter { it.serverId == null }.forEach { local ->
+                // it may have arrived although the answer got lost
+                val arrived = unknown.firstOrNull {
+                    it.title == local.title && it.eventDate == local.eventDate && it.eventTime == local.eventTime && it.isTrip == local.isTrip
+                }
+                if (arrived == null) push(local) else { unknown -= arrived; dao.update(local.copy(serverId = arrived.id, synced = true)) }
+            }
             remote.forEach { dto ->
                 val existing = dao.getAll().firstOrNull { it.serverId == dto.id }
                 dao.insert(dtoToEntity(dto, existing?.id ?: 0))

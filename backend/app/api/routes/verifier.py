@@ -5,8 +5,8 @@ from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.outfit import OutfitVerificationResponse
-from app.services.groq_service import AIServiceError, twice, verify_outfit
-from app.services.usage import take_scan
+from app.services.groq_service import AIServiceError, service_was_down, twice, verify_outfit
+from app.services.usage import give_back, take_scan
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 ALLOWED = {"image/jpeg", "image/png", "image/webp"}
@@ -35,11 +35,14 @@ async def analyze_outfit(
         raise HTTPException(status_code=400, detail="Empty image")
     if not any(image_bytes.startswith(s) for s in SIGS[ct]):
         raise HTTPException(status_code=415, detail="Image content does not match declared type")
-    await run_in_threadpool(take_scan, db, current_user.id)
+    user_id = current_user.id
+    await run_in_threadpool(take_scan, db, current_user)
     try:
         return await run_in_threadpool(twice, "Outfit check", lambda: OutfitVerificationResponse(
             **verify_outfit(image_bytes, content_type=ct)))
     except AIServiceError as exc:
+        if service_was_down(exc):
+            await run_in_threadpool(give_back, db, user_id, "scan")
         raise HTTPException(status_code=502, detail="Outfit analysis unavailable") from exc
     finally:
         await image.close()

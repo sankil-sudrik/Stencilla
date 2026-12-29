@@ -67,6 +67,7 @@ fun ProfileContent(state: ProfileUiState, nav: ProfileNavigation, modifier: Modi
     )
     val settings = listOf(
         ProfileRowItem("Account", "Password, sign out, delete") { nav.onOpenSection(ProfileSections.ACCOUNT) },
+        ProfileRowItem("Plan", "Limits and prices") { nav.onOpenSection(ProfileSections.PLAN) },
         ProfileRowItem("Appearance", when (state.theme) { "light" -> "Light"; "dark" -> "Dark"; else -> "Same as the phone" }) { nav.onOpenSection(ProfileSections.APPEARANCE) },
         ProfileRowItem("Privacy", "Who sees your photos") { nav.onOpenSection(ProfileSections.PRIVACY) },
         ProfileRowItem("Data & storage", "What is kept, and where") { nav.onOpenSection(ProfileSections.DATA) },

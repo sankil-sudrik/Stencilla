@@ -3,6 +3,7 @@ package com.stencilla.app
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.data.repository.looksLikeSame
+import com.stencilla.app.data.repository.noRoom
 import com.stencilla.app.data.repository.withTags
 import com.stencilla.app.ui.closet.FoundPiece
 import com.stencilla.app.util.ImageFileUtil
@@ -67,5 +68,13 @@ class FoundPiecesTest {
 
     @Test fun `every version of a picture leads back to its photo`() {
         listOf("", ImageFileUtil.CUT, ImageFileUtil.WORN).forEach { assertEquals("x/1.jpg", ImageFileUtil.originalPath("x/1.jpg$it")) }
+    }
+
+    @Test fun `a full plan refuses new pieces and says how many still fit`() {
+        assertEquals(null, noRoom("Free", 40, have = 38, adding = 2))
+        assertEquals(null, noRoom("Plus", null, have = 900, adding = 5))
+        assertEquals(null, noRoom("Free", 40, have = 45, adding = 0))   // only photos of pieces that are already there
+        assertTrue("Choose only 2 of these" in noRoom("Free", 40, have = 38, adding = 3)!!)
+        assertTrue("closet is full" in noRoom("Free", 40, have = 45, adding = 1)!!)   // filled before there were plans
     }
 }

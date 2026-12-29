@@ -2,7 +2,7 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
-from app.api.routes.outfits import build_slots, style_outfit
+from app.api.routes.outfits import build_slots, style_outfit, styling_failed
 from app.db.session import get_db
 from app.models.user import User
 from app.models.planner import PlannerEvent
@@ -119,8 +119,8 @@ def outfit_for_event(
     )
     try:
         chosen = [s["item_id"] for s in build_slots(result.get("slots"), {i.id: i for i in payload.wardrobe_items}, None)]
-    except (KeyError, TypeError) as exc:  # the model returned JSON in the wrong shape
-        raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
+    except (KeyError, TypeError, ValueError) as exc:  # the model returned JSON in the wrong shape
+        raise styling_failed(db, user_id) from exc
 
     # Save chosen outfit IDs back to the event so the calendar strip can show them
     db.query(PlannerEvent).filter(PlannerEvent.id == event_id, PlannerEvent.user_id == user_id).update(

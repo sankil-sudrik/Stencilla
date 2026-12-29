@@ -38,6 +38,9 @@ interface ApiService {
     @GET("users/me")
     suspend fun getProfile(): ProfileDto
 
+    @GET("users/me/plan")
+    suspend fun getPlan(): MyPlanDto
+
     @PUT("users/me")
     suspend fun updateProfile(@Body request: ProfileDto): ProfileDto
 

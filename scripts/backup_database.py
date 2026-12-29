@@ -3,6 +3,7 @@
 The database address is read from DATABASE_URL, so it never shows up in a command line. backup.ps1 sets it.
     python backup_database.py save <folder>
     python backup_database.py restore <file>     (start the server once on the new database first: it creates the tables)
+    python backup_database.py check <file>       (does the database hold exactly what the file holds?)
 """
 import gzip
 import json
@@ -17,7 +18,7 @@ from psycopg2 import sql
 KEEP = 12
 
 
-def save(conn, folder: Path) -> Path:
+def tables_of(conn) -> dict:
     conn.set_session(isolation_level="REPEATABLE READ", readonly=True)  # all tables as they were at the same moment
     with conn, conn.cursor() as cur:
         cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'database_updates' ORDER BY tablename")
@@ -25,6 +26,11 @@ def save(conn, folder: Path) -> Path:
         for (name,) in cur.fetchall():
             cur.execute(sql.SQL("SELECT row_to_json(t)::text FROM public.{} t").format(sql.Identifier(name)))
             tables[name] = [json.loads(row) for (row,) in cur.fetchall()]
+    return tables
+
+
+def save(conn, folder: Path) -> Path:
+    tables = tables_of(conn)
     if not tables:
         raise SystemExit("The database has no tables: nothing was saved.")
 
@@ -67,11 +73,22 @@ def restore(conn, file: Path) -> None:
             print(f"{name}: {len(rows)}")
 
 
+def check(conn, file: Path) -> None:
+    now = tables_of(conn)
+    for name, rows in read(file).items():
+        columns = rows[0] if rows else ()  # a newer server may have added more
+        same = [json.dumps({c: row.get(c) for c in columns}, sort_keys=True) for row in now.get(name, [])]
+        if sorted(same) != sorted(json.dumps(row, sort_keys=True) for row in rows):
+            raise SystemExit(f"Table {name} is not the same as in the file.")
+    print("The database holds exactly what the file holds.")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] not in ("save", "restore"):
+    actions = {"save": save, "restore": restore, "check": check}
+    if len(sys.argv) != 3 or sys.argv[1] not in actions:
         raise SystemExit(__doc__)
     connection = psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=30)
     try:
-        (save if sys.argv[1] == "save" else restore)(connection, Path(sys.argv[2]))
+        actions[sys.argv[1]](connection, Path(sys.argv[2]))
     finally:
         connection.close()

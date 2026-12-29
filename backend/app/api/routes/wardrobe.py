@@ -3,15 +3,16 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.api.routes.verifier import SIGS
-from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.outfit import (
     ClothingTagResponse, FoundPieces, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse,
 )
-from app.services.groq_service import DEFAULT_TIP, AIServiceError, find_pieces, generate_ai_wardrobe_suggestion, twice
+from app.services.groq_service import (
+    AIServiceError, find_pieces, generate_ai_wardrobe_suggestion, service_was_down, twice,
+)
 from app.services.wardrobe_analytics import compute_analytics, search_items, filter_items
-from app.services.usage import take, take_scan
+from app.services.usage import give_back, take_scan, take_tip
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
@@ -33,11 +34,14 @@ async def tag_pieces(
     content_type = next((t for t, sigs in SIGS.items() if image_bytes.startswith(sigs)), None)
     if not content_type:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
-    await run_in_threadpool(take_scan, db, current_user.id)
+    user_id = current_user.id
+    await run_in_threadpool(take_scan, db, current_user)
     try:
         return await run_in_threadpool(twice, "Clothing recognition", lambda: FoundPieces(
             pieces=find_pieces(image_bytes, content_type=content_type, correction=correction)))
     except AIServiceError as exc:
+        if service_was_down(exc):
+            await run_in_threadpool(give_back, db, user_id, "scan")
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
 
 
@@ -55,11 +59,11 @@ def wardrobe_analytics(
     """Compute wardrobe overview, smart categories, and top colors from client-sent tag data.
     Also returns an AI suggestion sentence. Nothing sent here is stored."""
     result = compute_analytics(payload)
-    goal, colors = current_user.style_goal, current_user.preferred_colors
-    if take(db, current_user.id, "tip", settings.TIPS_PER_DAY):
+    user_id, goal, colors = current_user.id, current_user.style_goal, current_user.preferred_colors
+    if take_tip(db, current_user):
         result.ai_suggestion = generate_ai_wardrobe_suggestion([i.model_dump() for i in payload.items], goal, colors)
-    else:
-        result.ai_suggestion = DEFAULT_TIP
+        if not result.ai_suggestion:
+            give_back(db, user_id, "tip")
     return result
 
 

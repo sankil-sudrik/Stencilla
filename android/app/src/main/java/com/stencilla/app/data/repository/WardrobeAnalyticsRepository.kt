@@ -1,23 +1,30 @@
 package com.stencilla.app.data.repository
 
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.stencilla.app.data.local.db.ClothingItemDao
 import com.stencilla.app.data.local.db.OutfitDao
 import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.WardrobeAnalyticsRequestDto
 import com.stencilla.app.data.remote.dto.WardrobeAnalyticsResponseDto
 import com.stencilla.app.data.remote.dto.WardrobeItemInputDto
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal val KEY_TIP = stringPreferencesKey("last_tip")
+
 @Singleton
 class WardrobeAnalyticsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val api: ApiService,
     private val clothingDao: ClothingItemDao,
     private val outfitDao: OutfitDao,
 ) {
-    /** The last suggestion received since the app started. */
-    var lastSuggestion: String? = null
-        private set
+    /** The last tip that came. The server gives only a few a day, so it stays until the next one. */
+    suspend fun lastTip(): String? = context.authDataStore.data.first()[KEY_TIP]
 
     private suspend fun buildItems(): List<WardrobeItemInputDto> =
         clothingDao.getAll().filter { it.aiTagged }.map {
@@ -41,6 +48,10 @@ class WardrobeAnalyticsRepository @Inject constructor(
                 outfitCount = outfitCount,
                 totalItems = items.size,
             )
-        ).also { lastSuggestion = it.aiSuggestion }
+        ).let { answer ->
+            if (answer.aiSuggestion.isBlank()) return@let answer.copy(aiSuggestion = lastTip().orEmpty())
+            context.authDataStore.edit { it[KEY_TIP] = answer.aiSuggestion }
+            answer
+        }
     }
 }

@@ -72,8 +72,8 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch { clothingDao.observeAll().collect { items -> _uiState.update { it.copy(items = items) } } }
         viewModelScope.launch { settings.themeFlow.collect { theme -> _uiState.update { it.copy(theme = theme) } } }
         viewModelScope.launch {
-            // Reuse the closet's suggestion: every new one costs an AI request
-            val text = analytics.lastSuggestion ?: runCatching {
+            // The closet asks for new ones
+            val text = analytics.lastTip() ?: runCatching {
                 if (clothingDao.getAll().isEmpty()) null else analytics.getAnalytics().aiSuggestion
             }.getOrNull()
             _uiState.update { it.copy(suggestion = text?.takeIf(String::isNotBlank)) }

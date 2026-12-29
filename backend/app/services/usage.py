@@ -1,12 +1,14 @@
 """Daily limits, kept in the database because the server's memory is lost whenever it restarts."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.plans import month_of, plan_of
 from app.models.usage import Usage
+from app.models.user import User
 
 EVERYBODY = 0
 # One statement, so two requests at the same moment cannot both take the last one.
@@ -43,8 +45,18 @@ def give_back(db: Session, user_id: int, kind: str) -> None:
     db.close()
 
 
+def used_today(db: Session, user_id: int, kind: str) -> int:
+    row = db.get(Usage, (user_id, _day(), kind))
+    return row.count if row else 0
+
+
+def used_since(db: Session, user_id: int, kind: str, start: date) -> int:
+    return db.query(func.coalesce(func.sum(Usage.count), 0)).filter(
+        Usage.user_id == user_id, Usage.kind == kind, Usage.day >= start.isoformat()).scalar()
+
+
 def clean_up(db: Session) -> None:
-    db.query(Usage).filter(Usage.day < _day(30)).delete()
+    db.query(Usage).filter(Usage.day < _day(30)).delete()  # a person's month is 30 days
     db.commit()
 
 
@@ -52,19 +64,44 @@ def _refuse(message: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message)
 
 
-def take_picture(db: Session, user_id: int) -> None:
-    if not take(db, user_id, "picture", settings.PICTURES_PER_DAY, settings.PICTURES_PER_DAY_TOTAL):
-        raise _refuse("Today's pictures are used up. New ones are made tomorrow.")
+def _take_today(db: Session, user_id: int, kind: str, limit: int, total: int, what: str) -> None:
+    if take(db, user_id, kind, limit, total):
+        return
+    own = used_today(db, user_id, kind) >= limit
+    db.close()
+    raise _refuse(f"You have used today's {limit} {what}. Try again tomorrow." if own else
+                  f"Today's {what} are used up for everybody. Try again tomorrow.")
 
 
-def take_suggestion(db: Session, user_id: int) -> None:
-    if not take(db, user_id, "outfit", settings.SUGGESTIONS_PER_DAY):
-        raise _refuse(f"You have used today's {settings.SUGGESTIONS_PER_DAY} outfit suggestions. Try again tomorrow.")
+def _check_month(db: Session, user: User, kind: str, limit: int, what: str) -> None:
+    start, end = month_of(user)
+    if used_since(db, user.id, kind, start) >= limit:
+        db.close()
+        raise _refuse(f"You have used this month's {limit} {what}. New ones start on {end.day} {end:%B}.")
 
 
-def take_scan(db: Session, user_id: int) -> None:
-    if not take(db, user_id, "scan", settings.SCANS_PER_DAY):
-        raise _refuse(f"You have used today's {settings.SCANS_PER_DAY} photo scans. Try again tomorrow.")
+# These four close the session: read what you still need of `user` before.
+
+def take_picture(db: Session, user: User) -> None:
+    """Call it for one picture of a person at a time: the month is not counted in the same statement."""
+    user_id, plan = user.id, plan_of(user)
+    _check_month(db, user, "picture", plan.pictures_month, "pictures")
+    _take_today(db, user_id, "picture", plan.pictures_day or plan.pictures_month, settings.PICTURES_PER_DAY_TOTAL, "pictures")
+
+
+def take_scan(db: Session, user: User) -> None:
+    # shortcut: scans sent at the same moment can pass the month's limit by a few; the day's limit always holds.
+    user_id, plan = user.id, plan_of(user)
+    _check_month(db, user, "scan", plan.scans_month, "photo scans")
+    _take_today(db, user_id, "scan", settings.SCANS_PER_DAY, settings.SCANS_PER_DAY_TOTAL, "photo scans")
+
+
+def take_suggestion(db: Session, user: User) -> None:
+    _take_today(db, user.id, "outfit", plan_of(user).suggestions_day, settings.SUGGESTIONS_PER_DAY_TOTAL, "outfit suggestions")
+
+
+def take_tip(db: Session, user: User) -> bool:
+    return take(db, user.id, "tip", plan_of(user).tips_day, settings.TIPS_PER_DAY_TOTAL)
 
 
 def take_sign_up(db: Session) -> None:

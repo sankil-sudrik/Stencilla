@@ -28,15 +28,18 @@ class Settings(BaseSettings):
     EMAIL_API_KEY: str = ""
     EMAIL_FROM: str = "stencilla.ai@gmail.com"  # must be confirmed as a sender there
 
-    # Safety limits per person and day, and for everybody together where all share one allowance (about 90 pictures a day)
-    PICTURES_PER_DAY: int = 8
+    # Safety limits per day; TOTAL is for everybody together, below what the AI services give free (100 answers of each kind,
+    # and a second try uses one more; about 90 pictures). What one person gets is in core/plans.py.
     PICTURES_PER_DAY_TOTAL: int = 85
-    SUGGESTIONS_PER_DAY: int = 20
     SCANS_PER_DAY: int = 30
-    TIPS_PER_DAY: int = 20
+    SCANS_PER_DAY_TOTAL: int = 45
+    SUGGESTIONS_PER_DAY_TOTAL: int = 45
+    TIPS_PER_DAY_TOTAL: int = 40
     SIGN_UPS_PER_DAY: int = 50
     EMAILS_PER_DAY: int = 5
     EMAILS_PER_DAY_TOTAL: int = 250  # the free plan sends 300
+
+    REQUESTS_PER_MINUTE: int = 300  # per internet address; many phones of one mobile network share an address
 
     RENDER: bool = False  # Render sets this to true on every service
 

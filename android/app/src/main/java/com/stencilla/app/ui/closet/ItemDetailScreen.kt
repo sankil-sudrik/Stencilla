@@ -110,7 +110,7 @@ private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel, on
         when {
             lost -> "The photo of this piece is not on this phone."
             failed -> "The mannequin picture did not work out."
-            drawing.usedUp -> "Today's free pictures are used up. This piece is drawn on the mannequin later."
+            drawing.usedUp -> "No pictures left for now. This piece is drawn on the mannequin later."
             else -> "Drawing it on the mannequin…"
         },
         Modifier.padding(top = 10.dp), fontSize = 13.sp, color = SColors.G3, textAlign = TextAlign.Center,

@@ -24,8 +24,8 @@ android {
         applicationId  = "com.stencilla.app"
         minSdk         = 26        // Required for java.time APIs (no coreLibDesugaring needed)
         targetSdk      = 35
-        versionCode    = 11
-        versionName    = "1.7.0" + if (beta) "-beta1" else ""
+        versionCode    = 12
+        versionName    = "1.8.0" + if (beta) "-beta1" else ""
         buildConfigField("boolean", "BETA", "$beta")
     }
 

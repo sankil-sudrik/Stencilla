@@ -185,6 +185,12 @@ class ClosetBackup @Inject constructor(
     private suspend fun push() {
         val records = records()
         val sent = state.getAll().filter { it.key != OWNER }.associateBy { it.key }
+        val here = records.mapTo(HashSet()) { it.key }
+        for (gone in sent.keys - here) {   // first, so a new piece can take the place of a removed one when the plan is full
+            val response = api.deleteClosetRecord(gone.substringBefore(':'), gone.substringAfter(':'))
+            if (!response.isSuccessful) throw HttpException(response)
+            state.delete(gone)
+        }
         for (record in records.filter { changed(it, sent[it.key]) }) {
             val response = api.saveClosetRecord(record.kind, record.id, record.data.toRequestBody("text/plain".toMediaType()))
             if (response.isSuccessful) {
@@ -192,12 +198,6 @@ class ClosetBackup @Inject constructor(
             } else if (response.code() in REFUSED) {
                 Log.w(TAG, "The server refused a ${record.kind}: ${response.code()}")   // tried again with the next change
             } else throw HttpException(response)
-        }
-        val here = records.mapTo(HashSet()) { it.key }
-        for (gone in sent.keys - here) {
-            val response = api.deleteClosetRecord(gone.substringBefore(':'), gone.substringAfter(':'))
-            if (!response.isSuccessful) throw HttpException(response)
-            state.delete(gone)
         }
     }
 

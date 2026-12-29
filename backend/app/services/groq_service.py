@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from itertools import zip_longest
 from typing import TypeVar
-from groq import Groq
+from groq import APIConnectionError, Groq, InternalServerError, RateLimitError
 from app.core.config import settings
 
 T = TypeVar("T")
@@ -30,6 +30,12 @@ def _groq() -> Groq:
 
 class AIServiceError(Exception):
     pass
+
+
+def service_was_down(error: AIServiceError) -> bool:
+    """twice() gave up because the service was busy or out of reach, not because of the photo."""
+    cause = getattr(error.__cause__, "__cause__", None)
+    return isinstance(cause, (RateLimitError, InternalServerError, APIConnectionError))
 
 
 def _pause(error: Exception) -> float:
@@ -355,7 +361,6 @@ def verify_outfit(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
         raise AIServiceError(str(exc)) from exc
 
 
-DEFAULT_TIP = "Add more versatile neutral pieces to unlock more outfit combinations."
 
 
 def generate_ai_wardrobe_suggestion(items: list[dict], style_goal: str | None, preferred_colors: str | None) -> str:
@@ -380,6 +385,6 @@ def generate_ai_wardrobe_suggestion(items: list[dict], style_goal: str | None, p
             reasoning_effort="low",
             temperature=0.5,
         )
-        return (resp.choices[0].message.content or "Build a capsule wardrobe with 3-4 neutral base pieces.").strip()
+        return (resp.choices[0].message.content or "").strip()
     except Exception:
-        return DEFAULT_TIP
+        return ""  # the app keeps showing the last one

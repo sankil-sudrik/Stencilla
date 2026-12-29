@@ -17,7 +17,7 @@ object ApiErrorParser {
             }
             is java.net.SocketTimeoutException -> "Request timed out. Check your connection."
             is java.net.UnknownHostException  -> "No internet connection."
-            is java.io.IOException            -> "Network error: ${throwable.message}"
+            is java.io.IOException            -> "No connection to the server. Check your internet and try again."
             else -> throwable.message ?: "Something went wrong."
         }
     }

@@ -1,4 +1,5 @@
 """Run from backend/: pip install -r requirements.txt pytest && python -m pytest tests"""
+import asyncio
 import base64
 import json
 import re
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import types
 import uuid
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -19,11 +22,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.chdir(tempfile.mkdtemp())
 for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "EMAIL_API_KEY"):
     os.environ.pop(key, None)
+# All tests together share these; the tests of a limit set it themselves.
+for key in ("SCANS_PER_DAY_TOTAL", "SUGGESTIONS_PER_DAY_TOTAL", "TIPS_PER_DAY_TOTAL", "REQUESTS_PER_MINUTE"):
+    os.environ[key] = "100000"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import inspect, text  # noqa: E402
 
 from app.api.routes import outfits, planner, stylenotes, wardrobe  # noqa: E402
+from app.core import plans, traffic  # noqa: E402
 from app.core.config import Settings, settings  # noqa: E402
 from app.db.migrations import create_and_update  # noqa: E402
 from app.db.session import engine  # noqa: E402
@@ -268,6 +275,7 @@ def _slots(client, auth, monkeypatch, items, picked, **extra):
 
 
 def test_outfit_slots_are_consistent(client, auth, monkeypatch):
+    monkeypatch.setattr(plans, "FREE", replace(plans.FREE, suggestions_day=9))
     items = [{"id": "d", "category": "Dress"}, {"id": "t", "category": "top"}, {"id": "t2", "category": "top"},
              {"id": "b", "category": "bottom"}, {"id": "w", "category": "watch"}, {"id": "x", "category": "old label"}]
     # The item's own category wins over the model's label, and each slot holds one item.
@@ -445,7 +453,7 @@ def test_pictures_are_limited_per_person_and_for_everybody(client, auth, monkeyp
     def fail(*_, **__):
         raise groq_service.AIServiceError("no picture")
 
-    monkeypatch.setattr(settings, "PICTURES_PER_DAY", 2)
+    monkeypatch.setattr(plans, "FREE", replace(plans.FREE, pictures_day=2))
     before = _all_pictures_today()
     monkeypatch.setattr(outfits, "generate_picture", fail)
     assert [_picture(client, auth).status_code for _ in range(3)] == [502] * 3  # a failed picture does not count
@@ -459,6 +467,179 @@ def test_pictures_are_limited_per_person_and_for_everybody(client, auth, monkeyp
     assert _picture(client, other).status_code == 429
     monkeypatch.setattr(settings, "PICTURES_PER_DAY_TOTAL", before + 3)
     assert _picture(client, other).status_code == 200
+
+
+def _sql(client, headers, statement, **values):
+    """Run [statement] with :me as this person's id."""
+    me = client.get("/users/me", headers=headers).json()["id"]
+    with engine.begin() as conn:
+        conn.execute(text(statement), {"me": me, **values})
+
+
+def _plus(client, headers, days):
+    _sql(client, headers, "UPDATE users SET plus_until = :t WHERE id = :me", t=(datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S.%f"))
+
+
+def _joined(client, headers, days_ago):
+    _sql(client, headers, "UPDATE users SET created_at = :t WHERE id = :me",
+         t=(datetime.now(timezone.utc) - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S.%f"))
+
+
+def _used(client, headers, kind, days_ago, n):
+    day = (datetime.now(timezone.utc) - timedelta(days=days_ago)).date().isoformat()
+    _sql(client, headers, "INSERT INTO daily_usage (user_id, day, kind, count) VALUES (:me, :day, :kind, :n)", day=day, kind=kind, n=n)
+
+
+def _my_plan(client, headers):
+    return client.get("/users/me/plan", headers=headers).json()
+
+
+def test_the_month_is_limited_until_somebody_has_plus(client, monkeypatch):
+    _, me = _account(client)
+    monkeypatch.setattr(outfits, "generate_picture", lambda *_, **__: JPEG)
+    _joined(client, me, 5)  # the first month gives more
+    _used(client, me, "picture", 5, 29)
+    assert [_picture(client, me).status_code for _ in range(2)] == [200, 429]
+    _joined(client, me, 35)
+    assert _my_plan(client, me)["pictures_month"] == 30 and _picture(client, me).status_code == 429
+    refused = _picture(client, me).json()["detail"]
+    renews = datetime.now(timezone.utc).date() + timedelta(days=25)
+    assert "this month's 10 pictures" in refused and f"on {renews.day} {renews:%B}" in refused
+    _plus(client, me, days=1)
+    assert _picture(client, me).status_code == 200
+    mine = _my_plan(client, me)
+    assert (mine["plan"]["name"], mine["pictures_month"], mine["pictures_today"], mine["suggestions_today"]) == ("Plus", 31, 2, 0)
+    assert mine["month_ends"] == renews.isoformat() and mine["plus_until"]
+    assert [(p["name"], p["price_month"], p["price_year"]) for p in mine["plans"]] == [("Free", 0, 0), ("Plus", 199, 1499)]
+    _plus(client, me, days=-1)  # it ran out
+    assert _picture(client, me).status_code == 429
+    assert _my_plan(client, me)["plan"]["name"] == "Free"
+
+
+def test_a_month_is_thirty_days_from_the_day_somebody_joined(client):
+    _, me = _account(client)
+    _used(client, me, "scan", 6, 12)
+    limits = {}
+    for days in (0, 29, 30, 36, 37, 60):
+        _joined(client, me, days)
+        mine = _my_plan(client, me)
+        limits[days] = (mine["plan"]["scans_month"], mine["plan"]["pictures_month"], mine["scans_month"])
+    assert limits == {0: (30, 30, 0), 29: (30, 30, 12), 30: (15, 10, 0), 36: (15, 10, 12), 37: (15, 10, 12), 60: (15, 10, 0)}
+
+
+def test_everybody_together_has_a_limit_too(client, monkeypatch):
+    (_, me), (_, other) = _account(client), _account(client)
+    monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"slot": "top", "item_id": "a"}]})
+    ask = lambda who: client.post("/outfits/suggest", json={"occasion": "work", "wardrobe_items": [SHIRT]}, headers=who)  # noqa: E731
+    with engine.connect() as conn:
+        before = conn.execute(text("SELECT count FROM daily_usage WHERE user_id = 0 AND kind = 'outfit'")).scalar() or 0
+    monkeypatch.setattr(settings, "SUGGESTIONS_PER_DAY_TOTAL", before + 2)
+    assert [ask(me).status_code for _ in range(3)] == [200, 200, 429]
+    assert "You have used today's 2" in ask(me).json()["detail"]
+    refused = ask(other)
+    assert refused.status_code == 429 and "for everybody" in refused.json()["detail"]
+    assert _my_plan(client, other)["suggestions_today"] == 0
+
+
+def test_a_failed_suggestion_does_not_count(client, monkeypatch):
+    _, me = _account(client)
+    event = client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=me).json()["id"]
+
+    def fail(**_):
+        raise groq_service.AIServiceError("busy")
+
+    for answer in (fail, lambda **_: {"slots": [{}]}):  # no answer, and one in the wrong shape
+        monkeypatch.setattr(outfits, "generate_outfit", answer)
+        for url in ("/outfits/suggest", f"/planner/events/{event}/outfit"):
+            body = {"occasion": "work", "event_id": event, "wardrobe_items": [SHIRT]}
+            assert client.post(url, json=body, headers=me).status_code == 502
+    assert _my_plan(client, me)["suggestions_today"] == 0
+
+
+def test_one_tip_a_day_and_a_failed_one_does_not_count(client, monkeypatch):
+    _, me = _account(client)
+    tips = ["", "Buy a belt.", "Buy a hat."]
+    monkeypatch.setattr(wardrobe, "generate_ai_wardrobe_suggestion", lambda *_: tips.pop(0))
+    ask = lambda: client.post("/wardrobe/analytics", json={"items": [SHIRT]}, headers=me).json()["ai_suggestion"]  # noqa: E731
+    assert [ask() for _ in range(3)] == ["", "Buy a belt.", ""]
+
+
+def test_the_same_request_twice_is_done_once(client):
+    (_, me), (_, other) = _account(client), _account(client)
+    note = lambda who, key, title="a": client.post("/stylenotes", json={"title": title}, headers={**who, **key})  # noqa: E731
+    key = {"Idempotency-Key": "k1"}
+    first, again = note(me, key), note(me, key)
+    assert first.status_code == again.status_code == 201 and first.json() == again.json()
+    assert note(other, key).json()["id"] != first.json()["id"]  # never somebody else's answer
+    note(me, {"Idempotency-Key": "k2"})
+    note(me, {})
+    assert len(client.get("/stylenotes", headers=me).json()) == 3
+    assert [note(me, {"Idempotency-Key": "k3"}, title).status_code for title in ("x" * 1000, "a")] == [422, 201]  # a refusal is not kept
+
+
+def test_the_second_request_waits_for_the_first():
+    """Two at the same moment, the way a double tap arrives; when the first one fails the second one runs with its own data."""
+    runs = []
+
+    async def slow(scope, receive, send):
+        runs.append(await traffic.SameRequestOnce._read(receive))
+        await asyncio.sleep(0.05)
+        status = 500 if scope["path"] == "/fails" and len(runs) == 1 else 200
+        await send({"type": "http.response.start", "status": status, "headers": []})
+        await send({"type": "http.response.body", "body": b"%d" % len(runs)})
+
+    async def both(path):
+        runs.clear()
+        transport = httpx.ASGITransport(app=traffic.SameRequestOnce(slow, max_body=100))
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+            ask = lambda: http.post(path, content=b"hello", headers={"Authorization": "me", "Idempotency-Key": "k"})  # noqa: E731
+            return [(r.status_code, r.text) for r in await asyncio.gather(ask(), ask())]
+
+    assert asyncio.run(both("/works")) == [(200, "1"), (200, "1")] and runs == [b"hello"]
+    assert asyncio.run(both("/fails")) == [(500, "1"), (200, "2")] and runs == [b"hello"] * 2
+
+
+def test_answers_are_not_kept_forever(monkeypatch):
+    monkeypatch.setattr(traffic, "KEPT_ANSWERS", 2)
+
+    async def answer(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def ask():
+        once = traffic.SameRequestOnce(answer, max_body=100)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=once), base_url="http://test") as http:
+            for n in range(5):
+                await http.post("/a", content=b"x", headers={"Authorization": "me", "Idempotency-Key": str(n)})
+        return len(once._runs)
+
+    assert asyncio.run(ask()) == 2
+
+
+def test_one_internet_address_cannot_flood_the_server(client, monkeypatch):
+    monkeypatch.setattr(settings, "REQUESTS_PER_MINUTE", 2)
+    monkeypatch.setattr(settings, "RENDER", True)
+    monkeypatch.setattr(traffic.time, "time", lambda: 6e9)  # a minute of its own that does not end
+    ask = lambda address, path="/users/me": client.get(path, headers={"CF-Connecting-IP": address} if address else {}).status_code  # noqa: E731
+    assert [ask("203.0.113.5") for _ in range(3)] == [401, 401, 429]
+    assert ask("203.0.113.6") == 401 and ask("203.0.113.5", "/health") == 200
+    assert [ask(f"2001:db8::{n}") for n in range(3)] == [401, 401, 429]  # one customer, many IPv6 addresses
+    assert {ask(None) for _ in range(4)} == {401}  # nobody is locked out when the address is unknown
+
+
+def test_the_free_plan_keeps_forty_pieces(client):
+    _, me = _account(client)
+    save = lambda kind, n: client.put(f"/closet/{kind}/{n}", data={"data": "{}"}, headers=me).status_code  # noqa: E731
+    assert {save("item", n) for n in range(40)} == {204}
+    assert [save("item", 40), save("item", 1), save("outfit", 1)] == [409, 204, 204]  # changing one and outfits still work
+    assert client.put("/users/me", json={"plus_until": "2999-01-01T00:00:00", "plan": "Plus"}, headers=me).status_code == 200
+    assert _my_plan(client, me)["plan"]["name"] == "Free"  # nobody can give it to themselves
+    client.delete("/closet/item/1", headers=me)
+    assert [save("item", 40), save("item", 41)] == [204, 409]
+    _plus(client, me, days=30)
+    assert save("item", 41) == 204
+    _plus(client, me, days=-1)  # everything saved before stays and can be changed
+    assert save("item", 41) == 204 and client.get("/users/me/plan", headers=me).json()["pieces"] == 41
 
 
 def test_one_picture_at_a_time_per_person(client, auth, monkeypatch):
@@ -478,16 +659,38 @@ def test_one_picture_at_a_time_per_person(client, auth, monkeypatch):
 def test_scans_suggestions_and_sign_ups_are_limited(client, auth, monkeypatch):
     monkeypatch.setattr(outfits, "generate_outfit", lambda **_: {"slots": [{"slot": "top", "item_id": "a"}]})
     monkeypatch.setattr(wardrobe, "find_pieces", lambda *_, **__: [])
-    monkeypatch.setattr(settings, "SUGGESTIONS_PER_DAY", 1)
     monkeypatch.setattr(settings, "SCANS_PER_DAY", 1)
     ask = {"occasion": "work", "wardrobe_items": [SHIRT]}
-    assert [client.post("/outfits/suggest", json=ask, headers=auth).status_code for _ in range(2)] == [200, 429]
+    assert [client.post("/outfits/suggest", json=ask, headers=auth).status_code for _ in range(3)] == [200, 200, 429]
     scan = {"image": ("a.jpg", JPEG, "image/jpeg")}
     assert client.post("/wardrobe/pieces", files=scan, headers=auth).status_code != 429
     assert client.post("/wardrobe/pieces", files=scan, headers=auth).status_code == 429
     monkeypatch.setattr(settings, "SIGN_UPS_PER_DAY", 1)
     refused = client.post("/auth/register", json={"email": "late@example.com", "password": "correct-horse"})
     assert refused.status_code == 429 and "tomorrow" in refused.json()["detail"]
+
+
+def test_the_scans_of_a_month_are_limited_but_not_used_up_by_a_busy_service(client, monkeypatch):
+    _, me = _account(client)
+    scan = lambda: client.post("/wardrobe/pieces", files={"image": ("a.jpg", JPEG, "image/jpeg")}, headers=me)  # noqa: E731
+    used = lambda: client.get("/users/me/plan", headers=me).json()["scans_month"]  # noqa: E731
+
+    def busy(*_, **__):
+        cause = groq_service.APIConnectionError(request=httpx.Request("POST", "https://example.com"))
+        raise groq_service.AIServiceError("busy") from cause
+
+    def nothing(*_, **__):
+        raise groq_service.AIServiceError("No clothing found in the photo")
+
+    monkeypatch.setattr(wardrobe, "find_pieces", busy)
+    assert (scan().status_code, used()) == (502, 0)
+    monkeypatch.setattr(wardrobe, "find_pieces", nothing)
+    assert (scan().status_code, used()) == (502, 1)
+    monkeypatch.setattr(plans, "FREE", replace(plans.FREE, scans_first_month=1))
+    refused = scan()
+    assert refused.status_code == 429 and "month" in refused.json()["detail"]
+    _plus(client, me, days=1)
+    assert (scan().status_code, used()) == (502, 2)
 
 
 def test_too_much_data_is_refused(client, auth, monkeypatch):
@@ -641,7 +844,8 @@ def test_pictures_wait_for_a_free_place(client, monkeypatch):
 def test_an_older_database_gets_the_new_column_once(client):
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE users DROP COLUMN email_verified"))
+        conn.execute(text("ALTER TABLE users DROP COLUMN plus_until"))
         conn.execute(text("DELETE FROM database_updates"))
     create_and_update(engine)
     create_and_update(engine)
-    assert "email_verified" in {c["name"] for c in inspect(engine).get_columns("users")}
+    assert {"email_verified", "plus_until"} <= {c["name"] for c in inspect(engine).get_columns("users")}

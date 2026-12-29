@@ -77,7 +77,7 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun logout() {
-        context.authDataStore.edit { it.remove(KEY_TOKEN) }
+        context.authDataStore.edit { it.remove(KEY_TOKEN); it.remove(KEY_TIP) }
     }
 
     /** The server signs out every other device and answers with a new token for this one. */

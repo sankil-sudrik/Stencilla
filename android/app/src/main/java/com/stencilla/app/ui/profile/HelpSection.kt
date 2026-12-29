@@ -29,14 +29,14 @@ private val QUESTIONS = listOf(
         "Open Closet, tap the piece, then tap the line that is wrong and choose the right one. Tap Save at the end of the page when you are done.",
     "Why is the first request of the day slow?" to
         "Our server goes to sleep when nobody uses it and needs up to a minute to wake up. After that it is much faster.",
-    "Why can't I create another outfit picture today?" to
-        "The number of pictures per day is limited for everyone together. It starts again the next day.",
+    "Why can't I create another picture or outfit?" to
+        "Every plan has a number of pictures, photo scans and suggestions. Profile, Plan shows what you have used. There is also a daily number of pictures for everyone together. A new day starts at midnight UTC, 5:30 in the morning in India.",
     "Where are my photos?" to
         "Only on this phone, in the app and as a copy in Documents, Stencilla, which your gallery does not show. Your account keeps the details, never the photos. Profile, Privacy lists when a photo goes to the AI.",
     "Can one photo hold several pieces?" to
         "Yes. The AI finds each piece, also on a person wearing them, and asks which ones to add. A piece you already have is left out unless you tick it.",
     "Why is a piece not on the mannequin yet?" to
-        "Clothes are drawn one after the other while the app is open. Until then you see the photo. When the pictures for today are used up, the rest follow the next day. Shoes, bags, watches and other accessories are never drawn.",
+        "Clothes are drawn one after the other while the app is open. Until then you see the photo. Each one uses a picture of your plan. When those are used up, the rest follow later. Shoes, bags, watches and other accessories are never drawn.",
     "The mannequin picture looks wrong" to
         "Open the piece in Closet, check the lines under Details from the photo and correct what is wrong. When you tap Save, it is drawn again with your corrections.",
     "How do I delete my data?" to
@@ -50,6 +50,20 @@ private val PHOTO_TIPS = listOf(
     "Show the whole piece, also the sleeves and the hem, and close enough to see the buttons and the fabric.",
     "Photograph shoes as a pair, from the side.",
 )
+
+@Composable
+private fun MailButton(text: String, subject: String) {
+    val context = LocalContext.current
+    InkButton(
+        text,
+        onClick = {
+            val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_MAIL?subject=" + Uri.encode(subject)))
+            runCatching { context.startActivity(mail) }
+                .onFailure { Toast.makeText(context, "No mail app found. Write to $SUPPORT_MAIL", Toast.LENGTH_LONG).show() }
+        },
+        modifier = Modifier.fillMaxWidth(), outlined = true,
+    )
+}
 
 @Composable
 internal fun HelpSection() {
@@ -79,15 +93,7 @@ internal fun HelpSection() {
     FormCard {
         Heading("Still stuck?")
         Text("Write to $SUPPORT_MAIL and tell us what went wrong.", fontSize = 13.sp, color = SColors.G2)
-        InkButton(
-            "Send us an email",
-            onClick = {
-                val mail = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_MAIL?subject=" + Uri.encode("Stencilla ${BuildConfig.VERSION_NAME}")))
-                runCatching { context.startActivity(mail) }
-                    .onFailure { Toast.makeText(context, "No mail app found. Write to $SUPPORT_MAIL", Toast.LENGTH_LONG).show() }
-            },
-            modifier = Modifier.fillMaxWidth(), outlined = true,
-        )
+        MailButton("Send us an email", subject = "Stencilla ${BuildConfig.VERSION_NAME}")
         Text("Version ${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = SColors.G3)
     }
 }

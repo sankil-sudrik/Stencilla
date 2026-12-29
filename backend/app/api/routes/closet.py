@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query
 from sqlalchemy import tuple_
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
+from app.core.plans import plan_of
 from app.db.session import get_db
 from app.models.closet import ClosetRecord
 from app.models.user import User
@@ -13,6 +14,10 @@ MAX_RECORDS = 3000
 Kind = Literal["item", "outfit", "feedback"]
 RecordId = Annotated[str, Path(pattern=r"^[A-Za-z0-9-]{1,64}$")]
 router = APIRouter(prefix="/closet", tags=["closet"])
+
+
+def pieces_saved(db: Session, user_id: int) -> int:
+    return db.query(ClosetRecord).filter_by(user_id=user_id, kind="item").count()
 
 
 @router.get("")
@@ -48,6 +53,9 @@ def save_record(
     if not record:
         if db.query(ClosetRecord).filter(ClosetRecord.user_id == user.id).count() >= MAX_RECORDS:
             raise HTTPException(status_code=409, detail="Your closet backup is full")
+        most = plan_of(user).pieces if kind == "item" else None
+        if most is not None and pieces_saved(db, user.id) >= most:
+            raise HTTPException(status_code=409, detail=f"The free plan keeps {most} pieces.")
         record = ClosetRecord(user_id=user.id, kind=kind, id=record_id)
         db.add(record)
     record.data = data

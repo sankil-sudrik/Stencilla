@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.stencilla.app.BuildConfig
 import com.stencilla.app.data.remote.ApiService
+import com.stencilla.app.data.remote.RequestKeys
 import com.stencilla.app.data.repository.authDataStore
 import dagger.Module
 import dagger.Provides
@@ -33,20 +34,16 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAuthInterceptor(@ApplicationContext ctx: Context): Interceptor =
-        Interceptor { chain ->
+    fun provideAuthInterceptor(@ApplicationContext ctx: Context): Interceptor {
+        val keys = RequestKeys()
+        return Interceptor { chain ->
             val token = runBlocking {
                 ctx.authDataStore.data.first()[TOKEN_KEY]
             }
-            val request = if (!token.isNullOrBlank()) {
-                chain.request().newBuilder()
-                    .addHeader("Authorization", "Bearer $token")
-                    .build()
-            } else {
-                chain.request()
-            }
-            chain.proceed(request)
+            if (token.isNullOrBlank()) return@Interceptor chain.proceed(chain.request())
+            keys.proceed(chain, chain.request().newBuilder().addHeader("Authorization", "Bearer $token").build())
         }
+    }
 
     @Provides
     @Singleton

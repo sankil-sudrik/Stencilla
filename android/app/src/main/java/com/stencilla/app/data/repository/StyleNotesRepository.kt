@@ -21,11 +21,17 @@ class StyleNotesRepository @Inject constructor(
     private val pushLock = Mutex()
     private val syncLock = Mutex()   // two at once would add the same notes twice
 
-    /** Sends notes saved offline, then merges the server's into the local DB. */
+    /** Merges the server's notes into the local DB and sends it those saved offline. */
     suspend fun sync() = syncLock.withLock {
         try {
-            dao.getAll().filter { it.serverId == null }.forEach { push(it.id) }
             val remote = api.listStyleNotes()
+            val notes = dao.getAll()
+            val unknown = remote.filter { dto -> notes.none { it.serverId == dto.id } }.toMutableList()
+            notes.filter { it.serverId == null }.forEach { local ->
+                // it may have arrived although the answer got lost
+                val arrived = unknown.firstOrNull { it.title == local.title && it.body == local.body && it.tags == local.tags }
+                if (arrived == null) push(local.id) else { unknown -= arrived; dao.update(local.copy(serverId = arrived.id, synced = true)) }
+            }
             remote.forEach { dto ->
                 val existing = dao.getAll().firstOrNull { it.serverId == dto.id }
                 val entity = StyleNoteEntity(

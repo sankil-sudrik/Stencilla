@@ -79,4 +79,4 @@ internal fun DataSection() {
 }
 
 @Composable
-private fun Note(text: String) = Text(text, fontSize = 13.sp, color = SColors.G2)
+internal fun Note(text: String) = Text(text, fontSize = 13.sp, color = SColors.G2)

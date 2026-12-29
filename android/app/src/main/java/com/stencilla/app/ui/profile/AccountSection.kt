@@ -66,7 +66,7 @@ internal fun AccountSection(
             when {
                 backup.total == 0 -> "The closet on this phone is empty, so there is nothing to save yet."
                 backup.saved == backup.total -> "The details of all ${backup.total} pieces are saved to your account."
-                else -> "Details of ${backup.saved} of ${backup.total} pieces saved to your account. Keep the app open with internet until all are saved."
+                else -> "Details of ${backup.saved} of ${backup.total} pieces saved to your account. Keep the app open with internet until all are saved. Pieces above the limit of your plan stay only on this phone."
             },
             fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1,
         )

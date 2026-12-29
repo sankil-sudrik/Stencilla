@@ -11,6 +11,7 @@ from app.api.routes import (
     auth, closet, outfits, users, verifier, wardrobe, stylenotes, planner,
 )
 from app.core.config import settings
+from app.core.traffic import SameRequestOnce, too_many
 from app.db.migrations import create_and_update
 from app.db.session import Base, SessionLocal, engine, get_db
 from app.models import user  # noqa: F401
@@ -80,6 +81,7 @@ app.add_middleware(
     allow_methods=[],
     allow_headers=[],
 )
+app.add_middleware(SameRequestOnce, max_body=MAX_BODY)
 
 
 @app.middleware("http")
@@ -87,7 +89,10 @@ async def log_request(request: Request, call_next):
     """The address pattern, result and time; never who asked, ids or what was sent."""
     start, status = time.perf_counter(), 500
     try:
-        response = await call_next(request)
+        if not request.url.path.startswith("/health") and too_many(request):
+            response = JSONResponse(status_code=429, content={"detail": "Too many requests at once. Please wait a minute."})
+        else:
+            response = await call_next(request)
         status = response.status_code
         return response
     finally:

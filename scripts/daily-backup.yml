@@ -1,0 +1,80 @@
+# Daily encrypted copy of the server's database. This file belongs into a PRIVATE repository, as
+# .github/workflows/daily-backup.yml, with two secrets there (Settings > Secrets and variables > Actions):
+#   DATABASE_URL     the pooler address of the database, as on the server
+#   BACKUP_PASSWORD  a long password. Without it no copy can be opened, so keep it in a password manager too.
+#
+# Each run puts the encrypted copy into an empty database and compares every row. If anything fails, GitHub sends an email.
+# To use a copy: download it from the run's page, then
+#   gpg -o copy.json.gz -d stencilla-....json.gz.gpg
+# and follow scripts/backup_database.py for "restore".
+name: Daily backup
+
+on:
+  schedule:
+    - cron: "40 21 * * *"   # 03:10 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE: postgresql://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: sankil-sudrik/Stencilla
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"   # as in backend/Dockerfile
+      - run: pip install -q -r backend/requirements.txt
+
+      - name: Save
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL" || { echo "The secret DATABASE_URL is missing."; exit 1; }
+          python scripts/backup_database.py save plain
+
+      - name: Encrypt
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          test "${#BACKUP_PASSWORD}" -ge 16 || { echo "The secret BACKUP_PASSWORD is missing or shorter than 16 characters."; exit 1; }
+          mkdir encrypted
+          for f in plain/*.json.gz; do
+            gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+              -o "encrypted/$(basename "$f").gpg" "$f" 3<<<"$BACKUP_PASSWORD"
+          done
+          rm -r plain
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: database
+          path: encrypted/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Test the copy
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+        run: |
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 -o copy.json.gz -d encrypted/*.gpg 3<<<"$BACKUP_PASSWORD"
+          export DATABASE_URL="$TEST_DATABASE"
+          (cd backend && python -c "import app.main; from app.db.migrations import create_and_update; from app.db.session import engine; create_and_update(engine)")
+          python scripts/backup_database.py restore copy.json.gz
+          python scripts/backup_database.py check copy.json.gz
+          rm copy.json.gz

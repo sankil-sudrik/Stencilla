@@ -1,4 +1,8 @@
+from datetime import date, datetime
+
 from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.core.plans import Plan
 
 
 class UserRegister(BaseModel):
@@ -93,3 +97,16 @@ class ProfileResponse(ProfileUpdate):
     email: EmailStr
     email_verified: bool | None = None  # None: cannot be confirmed because the server sends no emails
     model_config = {"from_attributes": True}
+
+
+class PlanResponse(BaseModel):
+    """The plan this person is on, what they have used of it, and what every plan gives and costs."""
+    plan: Plan  # with the limits of this month
+    plus_until: datetime | None
+    month_ends: date  # the first day of the next month
+    pieces: int
+    pictures_month: int
+    pictures_today: int
+    scans_month: int
+    suggestions_today: int
+    plans: list[Plan]

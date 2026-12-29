@@ -33,6 +33,7 @@ object ProfileSections {
     const val PRIVACY = "privacy"
     const val DATA = "data"
     const val ACCOUNT = "account"
+    const val PLAN = "plan"
     const val HELP = "help"
 }
 
@@ -56,6 +57,7 @@ fun ProfileDetailScreen(
         ProfileSections.PRIVACY -> "Privacy"
         ProfileSections.DATA -> "Data & storage"
         ProfileSections.ACCOUNT -> "Account"
+        ProfileSections.PLAN -> "Plan"
         else -> "Help & Support"
     }
     // The others have nothing to load or save, so they also work without a connection.
@@ -86,6 +88,7 @@ fun ProfileDetailScreen(
                 ProfileSections.PRIVACY -> PrivacySection()
                 ProfileSections.DATA -> DataSection()
                 ProfileSections.ACCOUNT -> AccountSection(s.profile, { viewModel.edit { copy(emailVerified = true) } }, onLoggedOut)
+                ProfileSections.PLAN -> PlanSection()
                 else -> HelpSection()
             }
             if (isForm) {

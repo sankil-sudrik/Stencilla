@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
@@ -27,6 +28,13 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+
+/** Why [adding] pieces to the [have] in the closet is too many for a plan with [most]; null when they fit. */
+internal fun noRoom(plan: String, most: Int?, have: Int, adding: Int): String? = when {
+    most == null || adding == 0 || have + adding <= most -> null
+    have >= most -> "Your closet is full: the $plan plan holds $most pieces. Remove one you no longer wear to add another."
+    else -> "The $plan plan holds $most pieces and you have $have. Choose only ${most - have} of these."
+}
 
 @Singleton
 class WardrobeRepository @Inject constructor(
@@ -75,6 +83,15 @@ class WardrobeRepository @Inject constructor(
         } finally {
             source.delete()
         }
+    }
+
+    /**
+     * Throws when the plan has no room for [adding] more pieces. Without an answer from the server they are let in:
+     * it counts them again when their details are saved to the account.
+     */
+    suspend fun checkRoom(adding: Int) {
+        val plan = runCatching { withTimeoutOrNull(5_000) { api.getPlan() } }.getOrNull()?.plan ?: return
+        noRoom(plan.name, plan.pieces, dao.getAll().size, adding)?.let { error(it) }
     }
 
     /** Puts pieces from [findPieces] into the closet. Their pictures leave the cache, which Android may empty. */

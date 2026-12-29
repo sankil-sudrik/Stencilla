@@ -55,11 +55,18 @@ def style_outfit(db: Session, user: User, items: list[WardrobeItemInput], **cont
     profile = ProfileUpdate.model_validate(user, from_attributes=True).model_dump(
         exclude={"full_name", "preferred_silhouettes", "confidence_signals"}, exclude_none=True)
     wardrobe = [i.model_dump(exclude_none=True) for i in items]
-    take_suggestion(db, user.id)
+    user_id = user.id
+    take_suggestion(db, user)
     try:
         return twice("Outfit suggestion", lambda: generate_outfit(profile=profile, wardrobe_items=wardrobe, **context))
     except AIServiceError as exc:
-        raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
+        raise styling_failed(db, user_id) from exc
+
+
+def styling_failed(db: Session, user_id: int) -> HTTPException:
+    """No outfit came out of it, so it does not count."""
+    give_back(db, user_id, "outfit")
+    return HTTPException(status_code=502, detail="Styling service unavailable")
 
 
 @router.post("/suggest", response_model=OutfitResponse)
@@ -69,6 +76,7 @@ def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_curr
     if payload.anchor_item_id is not None and payload.anchor_item_id not in {i.id for i in payload.wardrobe_items}:
         raise HTTPException(status_code=404, detail="Anchor item not found in the provided wardrobe")
 
+    user_id = current_user.id
     result = style_outfit(
         db, current_user, payload.wardrobe_items,
         occasion=payload.occasion, dress_code=payload.dress_code, anchor_id=payload.anchor_item_id,
@@ -107,7 +115,7 @@ def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_curr
             factors=factors[:5], alternatives=alternatives[:3],
         )
     except (KeyError, TypeError, ValueError) as exc:  # the model returned JSON in the wrong shape
-        raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
+        raise styling_failed(db, user_id) from exc
 
 
 def _busy(why: str) -> HTTPException:  # 409: the app tries again in a minute
@@ -176,7 +184,7 @@ async def outfit_picture(
     await run_in_threadpool(db.close)  # no connection is held while waiting
     try:
         async with _turn(user_id):
-            await run_in_threadpool(take_picture, db, user_id)
+            await run_in_threadpool(take_picture, db, current_user)
             try:
                 picture = await run_in_threadpool(generate_picture, [(s.slot, s.description, s.photo) for s in look], photos, figure)
             except AIServiceError:
