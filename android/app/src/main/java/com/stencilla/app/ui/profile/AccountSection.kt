@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -14,7 +15,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.stencilla.app.BuildConfig
+import com.stencilla.app.data.remote.dto.ProfileDto
 import com.stencilla.app.data.repository.PhotoFolder
+import com.stencilla.app.ui.components.EmailCodeDialog
 import com.stencilla.app.ui.components.FormCard
 import com.stencilla.app.ui.components.Heading
 import com.stencilla.app.ui.designsystem.SColors
@@ -22,15 +26,17 @@ import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.settings.AccountUiState
 import com.stencilla.app.ui.settings.SettingsViewModel
 
-private enum class AccountDialog { PASSWORD, DELETE }
+private enum class AccountDialog { PASSWORD, EMAIL, DELETE }
 
 private const val MIN_PASSWORD = 8   // same limit as the backend
 
 /** Everything about the login itself; name, age and gender are under Edit profile. */
 @Composable
-internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+internal fun AccountSection(
+    profile: ProfileDto, onEmailConfirmed: () -> Unit, onLoggedOut: () -> Unit, viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val account by viewModel.account.collectAsState()
-    var dialog by remember { mutableStateOf<AccountDialog?>(null) }
+    var dialog by rememberSaveable { mutableStateOf<AccountDialog?>(null) }
     val close = { dialog = null; viewModel.clearError() }
     val context = LocalContext.current
     val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
@@ -39,7 +45,15 @@ internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: 
         Heading("Sign-in")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Email", fontSize = 13.sp, color = SColors.G2)
-            Text(email ?: "–", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1)
+            Text(profile.email ?: "–", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1)
+        }
+        // Tester IDs have no mailbox
+        if (!BuildConfig.BETA) when (profile.emailVerified) {
+            true -> Text("Email confirmed", fontSize = 12.sp, color = SColors.G3)
+            false -> TextButton(onClick = { dialog = AccountDialog.EMAIL }, contentPadding = PaddingValues(0.dp)) {
+                Text("Confirm email", fontSize = 13.sp, color = SColors.BrandDark)
+            }
+            null -> Unit
         }
         TextButton(onClick = { dialog = AccountDialog.PASSWORD }, contentPadding = PaddingValues(0.dp)) {
             Text("Change password", fontSize = 13.sp, color = SColors.BrandDark)
@@ -72,6 +86,12 @@ internal fun AccountSection(email: String?, onLoggedOut: () -> Unit, viewModel: 
             onConfirm = { current, new ->
                 viewModel.changePassword(current, new) { close(); toast("Password changed. Other devices were signed out.") }
             },
+            onDismiss = close,
+        )
+        AccountDialog.EMAIL -> EmailCodeDialog(
+            title = "Confirm email", knownEmail = profile.email.orEmpty(), forPassword = false, account.isBusy, account.error,
+            onSend = { _, onSent -> viewModel.sendEmailCode(onSent) },
+            onConfirm = { _, code, _ -> viewModel.confirmEmail(code) { close(); onEmailConfirmed(); toast("Email confirmed.") } },
             onDismiss = close,
         )
         AccountDialog.DELETE -> DeleteAccountDialog(

@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     CLOUDFLARE_API_TOKEN: str = ""
     CLOUDFLARE_IMAGE_MODEL: str = "@cf/black-forest-labs/flux-2-klein-4b"  # any FLUX.2 model takes the same request
 
+    # Codes by email, for a forgotten password and to confirm an address (Brevo). Leave the key empty to switch both off.
+    EMAIL_API_KEY: str = ""
+    EMAIL_FROM: str = "stencilla.ai@gmail.com"  # must be confirmed as a sender there
+
     # Safety limits per person and day, and for everybody together where all share one allowance (about 90 pictures a day)
     PICTURES_PER_DAY: int = 8
     PICTURES_PER_DAY_TOTAL: int = 85
@@ -31,6 +35,8 @@ class Settings(BaseSettings):
     SCANS_PER_DAY: int = 30
     TIPS_PER_DAY: int = 20
     SIGN_UPS_PER_DAY: int = 50
+    EMAILS_PER_DAY: int = 5
+    EMAILS_PER_DAY_TOTAL: int = 250  # the free plan sends 300
 
     RENDER: bool = False  # Render sets this to true on every service
 

@@ -5,9 +5,12 @@ import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.stencilla.app.data.remote.ApiService
+import com.stencilla.app.data.remote.dto.CodeRequest
+import com.stencilla.app.data.remote.dto.EmailRequest
 import com.stencilla.app.data.remote.dto.LoginRequest
 import com.stencilla.app.data.remote.dto.PasswordChangeRequest
 import com.stencilla.app.data.remote.dto.PasswordConfirmRequest
+import com.stencilla.app.data.remote.dto.PasswordResetRequest
 import com.stencilla.app.data.remote.dto.RegisterRequest
 import com.stencilla.app.data.remote.dto.TokenResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -20,6 +23,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
+import retrofit2.Response
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,6 +61,21 @@ class AuthRepository @Inject constructor(
         signIn(email) { api.register(RegisterRequest(email = email, password = password, fullName = fullName)) }
     }
 
+    suspend fun sendResetCode(email: String): Result<Unit> = runCatching { api.sendResetCode(EmailRequest(email)).orThrow() }
+
+    /** Also signs in here, and signs out every other device. */
+    suspend fun resetPassword(email: String, code: String, new: String): Result<Unit> = runCatching {
+        signIn(email) { api.resetPassword(PasswordResetRequest(email, code, new)) }
+    }
+
+    suspend fun sendEmailCode(): Result<Unit> = runCatching { api.sendEmailCode().orThrow() }
+
+    suspend fun confirmEmail(code: String): Result<Unit> = runCatching { api.confirmEmail(CodeRequest(code)).orThrow() }
+
+    private fun Response<Unit>.orThrow() {
+        if (!isSuccessful) throw HttpException(this)
+    }
+
     suspend fun logout() {
         context.authDataStore.edit { it.remove(KEY_TOKEN) }
     }
@@ -69,8 +88,7 @@ class AuthRepository @Inject constructor(
 
     /** Deletes the account on the server first; only then everything stored on this phone. */
     suspend fun deleteAccount(password: String): Result<Unit> = runCatching {
-        val response = api.deleteAccount(PasswordConfirmRequest(password))
-        if (!response.isSuccessful) throw HttpException(response)
+        api.deleteAccount(PasswordConfirmRequest(password)).orThrow()
         withContext(NonCancellable) {   // signing out may close the screen that asked for this
             logout()   // stops the backup
             backup.wipe(alsoPhotoFolder = true)

@@ -1,7 +1,8 @@
 import json
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Path
+from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query
+from sqlalchemy import tuple_
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.session import get_db
@@ -15,8 +16,17 @@ router = APIRouter(prefix="/closet", tags=["closet"])
 
 
 @router.get("")
-def list_records(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = db.query(ClosetRecord).filter(ClosetRecord.user_id == user.id)
+def list_records(
+    limit: Annotated[int | None, Query(ge=1, le=500)] = None,
+    after: Annotated[str | None, Query(pattern=r"^(item|outfit|feedback)/[A-Za-z0-9-]{1,64}$")] = None,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    """One page of `limit` records, starting behind the record `after` ("kind/id"). Apps up to 1.6 send neither and get everything."""
+    rows = db.query(ClosetRecord).filter(ClosetRecord.user_id == user.id).order_by(ClosetRecord.kind, ClosetRecord.id)
+    if after:
+        rows = rows.filter(tuple_(ClosetRecord.kind, ClosetRecord.id) > tuple_(*after.split("/")))
+    if limit:
+        rows = rows.limit(limit)
     return [{"kind": r.kind, "id": r.id, "data": r.data} for r in rows]
 
 

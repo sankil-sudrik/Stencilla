@@ -5,6 +5,7 @@ services:
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     plan: free
+    autoDeployTrigger: checksPass   # a push goes live only after its GitHub tests passed
     envVars:
       - key: JWT_SECRET
         generateValue: true
@@ -21,5 +22,7 @@ services:
       - key: CLOUDFLARE_ACCOUNT_ID   # outfit pictures; the app works without them
         sync: false
       - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: EMAIL_API_KEY   # codes by email; without it nobody can reset a forgotten password
         sync: false
     healthCheckPath: /health

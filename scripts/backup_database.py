@@ -20,7 +20,7 @@ KEEP = 12
 def save(conn, folder: Path) -> Path:
     conn.set_session(isolation_level="REPEATABLE READ", readonly=True)  # all tables as they were at the same moment
     with conn, conn.cursor() as cur:
-        cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename")
+        cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'database_updates' ORDER BY tablename")
         tables = {}
         for (name,) in cur.fetchall():
             cur.execute(sql.SQL("SELECT row_to_json(t)::text FROM public.{} t").format(sql.Identifier(name)))

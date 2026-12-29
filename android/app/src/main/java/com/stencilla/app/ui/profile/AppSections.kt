@@ -58,7 +58,7 @@ internal fun PrivacySection() {
     }
     FormCard {
         Heading("Without photos")
-        Note("For outfit suggestions, our AI service receives the description of your closet and your style profile. If you allow location, your position is sent to a weather service to get the forecast.")
+        Note("For outfit suggestions, our AI service receives the description of your closet and your style profile. If you allow location, your position is sent to a weather service to get the forecast. If you ask for a code by email, your address goes to our email service, which sends it.")
     }
 }
 

@@ -21,6 +21,18 @@ class PasswordConfirm(BaseModel):
     password: str = Field(max_length=200)
 
 
+class EmailOnly(BaseModel):
+    email: EmailStr
+
+
+class CodeOnly(BaseModel):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class PasswordReset(EmailOnly, CodeOnly):
+    new_password: str = Field(min_length=8, max_length=200)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -73,10 +85,11 @@ class ProfileUpdate(BaseModel):
     @field_validator("*", mode="before")
     @classmethod
     def blank_is_unset(cls, value):
-        return None if value in ("", 0) else value
+        return None if value in ("", 0) and value is not False else value
 
 
 class ProfileResponse(ProfileUpdate):
     id: int
     email: EmailStr
+    email_verified: bool | None = None  # None: cannot be confirmed because the server sends no emails
     model_config = {"from_attributes": True}

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** State of the change-password and delete-account dialogs. */
+/** State of the dialogs under Account. */
 data class AccountUiState(val isBusy: Boolean = false, val error: String? = null)
 
 @HiltViewModel
@@ -46,6 +46,10 @@ class SettingsViewModel @Inject constructor(
 
     fun changePassword(current: String, new: String, onDone: () -> Unit) =
         accountCall(onDone) { authRepo.changePassword(current, new) }
+
+    fun sendEmailCode(onSent: () -> Unit) = accountCall(onSent) { authRepo.sendEmailCode() }
+
+    fun confirmEmail(code: String, onDone: () -> Unit) = accountCall(onDone) { authRepo.confirmEmail(code) }
 
     fun deleteAccount(password: String, onDone: () -> Unit) =
         accountCall(onDone) { authRepo.deleteAccount(password) }

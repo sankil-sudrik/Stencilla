@@ -1,6 +1,9 @@
 """Run from backend/: pip install -r requirements.txt pytest && python -m pytest tests"""
 import base64
 import json
+import re
+import threading
+import time
 import os
 import sys
 import tempfile
@@ -14,7 +17,7 @@ import pytest
 # Work in a temp dir so the tests never see the real .env or stencilla_dev.db.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.chdir(tempfile.mkdtemp())
-for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"):
+for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "EMAIL_API_KEY"):
     os.environ.pop(key, None)
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -22,11 +25,12 @@ from sqlalchemy import inspect, text  # noqa: E402
 
 from app.api.routes import outfits, planner, stylenotes, wardrobe  # noqa: E402
 from app.core.config import Settings, settings  # noqa: E402
+from app.db.migrations import create_and_update  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import _ensure_columns, app  # noqa: E402
 from app.models.closet import ClosetRecord  # noqa: E402
 from app.models.user import User  # noqa: E402
-from app.services import groq_service, image_service  # noqa: E402
+from app.services import email_service, groq_service, image_service  # noqa: E402
 
 SHIRT = {"id": "a", "category": "top"}
 
@@ -43,6 +47,20 @@ def auth(client):
     assert client.post("/auth/register", json=creds).status_code == 200
     token = client.post("/auth/login", json=creds).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def mailbox(monkeypatch):
+    """The codes that would have been mailed, as (address, code)."""
+    mails = []
+
+    def post(url, headers, json, timeout):
+        mails.append((json["to"][0]["email"], re.search(r"\d{6}", json["textContent"]).group()))
+        return httpx.Response(201, json={"messageId": "1"})
+
+    monkeypatch.setattr(settings, "EMAIL_API_KEY", "key")
+    monkeypatch.setattr(email_service, "httpx", types.SimpleNamespace(post=post, HTTPError=httpx.HTTPError))
+    return mails
 
 
 def test_health(client):
@@ -352,18 +370,19 @@ def test_changing_the_password_signs_out_other_devices(client):
     assert client.post("/auth/login", json=creds).status_code == 401
 
 
-def test_deleting_the_account_removes_its_data(client):
+def test_deleting_the_account_removes_its_data(client, mailbox):
     creds, auth = _account(client)
     client.post("/stylenotes", json={"title": "Mine"}, headers=auth)
     client.post("/planner/events", json={"title": "Dinner", "event_date": "2030-01-01"}, headers=auth)
     client.put("/closet/item/a", data={"data": "{}"}, headers=auth)
+    client.post("/auth/email/send-code", headers=auth)
     with engine.connect() as conn:
         uid = conn.execute(text("SELECT id FROM users WHERE email = :e"), {"e": creds["email"]}).scalar_one()
     assert client.post("/auth/delete-account", json={"password": "wrong"}, headers=auth).status_code == 403
     assert client.post("/auth/delete-account", json={"password": creds["password"]}, headers=auth).status_code == 204
     assert client.get("/users/me", headers=auth).status_code == 401
     with engine.connect() as conn:
-        for table in ("style_notes", "planner_events", "closet_records"):
+        for table in ("style_notes", "planner_events", "closet_records", "daily_usage", "email_codes"):
             assert conn.execute(text(f"SELECT count(*) FROM {table} WHERE user_id = :u"), {"u": uid}).scalar() == 0
     client.post("/auth/register", json=creds)
     assert client.get("/users/me", headers=auth).status_code == 401  # an old token never opens a new account
@@ -506,3 +525,123 @@ def test_the_request_log_has_no_personal_data(client, auth, caplog):
         client.delete("/closet/item/secret-id?query=red+dress", headers=auth)
     line = next(r.getMessage() for r in caplog.records if "closet" in r.getMessage())
     assert line.startswith("DELETE /closet/{kind}/{") and "secret" not in line and "dress" not in line
+
+
+def _other(code):
+    return "000000" if code != "000000" else "111111"
+
+
+def test_a_forgotten_password_is_reset_with_the_mailed_code(client, mailbox):
+    creds, old_auth = _account(client)
+    ask = {"email": creds["email"]}
+    known, unknown = client.post("/auth/forgot-password", json=ask), client.post("/auth/forgot-password", json={"email": "no@example.com"})
+    assert (known.status_code, known.content) == (unknown.status_code, unknown.content) == (204, b"")
+    assert [to for to, _ in mailbox] == [creds["email"]]
+    with engine.connect() as conn:
+        assert mailbox[0][1] not in str(conn.execute(text("SELECT * FROM email_codes")).all())  # only a hash is stored
+
+    new = {**ask, "code": mailbox[0][1], "new_password": "another-horse"}
+    assert client.post("/auth/reset-password", json={**new, "code": _other(new["code"])}).status_code == 403
+    assert client.post("/auth/reset-password", json={**new, "email": "no@example.com"}).status_code == 403
+    assert client.post("/auth/reset-password", json={**new, "new_password": "short"}).status_code == 422
+    # a code to confirm the address must not open the account, and the other way round
+    client.post("/auth/email/send-code", headers=old_auth)
+    if mailbox[1][1] != new["code"]:
+        assert client.post("/auth/reset-password", json={**new, "code": mailbox[1][1]}).status_code == 403
+
+    reply = client.post("/auth/reset-password", json=new)
+    fresh = {"Authorization": "Bearer " + reply.json()["access_token"]}
+    assert client.get("/users/me", headers=fresh).json()["email_verified"] is True
+    assert client.get("/users/me", headers=old_auth).status_code == 401  # other devices are signed out
+    assert client.post("/auth/login", json={**creds, "password": "another-horse"}).status_code == 200
+    assert client.post("/auth/reset-password", json=new).status_code == 403  # a code works once
+
+
+def test_a_code_ends_after_five_tries_and_after_its_time(client, mailbox, monkeypatch):
+    creds, _ = _account(client)
+    ask = {"email": creds["email"]}
+    new = {**ask, "new_password": "another-horse"}
+    client.post("/auth/forgot-password", json=ask)
+    for _ in range(5):
+        assert client.post("/auth/reset-password", json={**new, "code": _other(mailbox[-1][1])}).status_code == 403
+    assert client.post("/auth/reset-password", json={**new, "code": mailbox[-1][1]}).status_code == 403
+    monkeypatch.setattr(email_service, "VALID_MINUTES", 0)
+    client.post("/auth/forgot-password", json=ask)
+    assert client.post("/auth/reset-password", json={**new, "code": mailbox[-1][1]}).status_code == 403
+
+
+def test_an_address_is_confirmed_and_codes_are_limited(client, auth, mailbox, monkeypatch):
+    assert client.get("/users/me", headers=auth).json()["email_verified"] is False
+    client.put("/users/me", json={"email_verified": True}, headers=auth)
+    assert client.get("/users/me", headers=auth).json()["email_verified"] is False  # not by the app's word
+    monkeypatch.setattr(settings, "EMAILS_PER_DAY", 1)
+    assert client.post("/auth/email/send-code", headers=auth).status_code == 204
+    assert client.post("/auth/email/send-code", headers=auth).status_code == 429
+    assert client.post("/auth/email/confirm", json={"code": _other(mailbox[0][1])}, headers=auth).status_code == 403
+    assert client.post("/auth/email/confirm", json={"code": mailbox[0][1]}, headers=auth).status_code == 204
+    assert client.get("/users/me", headers=auth).json()["email_verified"] is True
+
+
+def test_a_mail_that_fails_is_not_counted_and_no_key_means_no_codes(client, auth, mailbox, monkeypatch):
+    monkeypatch.setattr(settings, "EMAILS_PER_DAY", 1)
+    working = email_service.httpx.post
+    email_service.httpx.post = lambda *_, **__: httpx.Response(401, json={"message": "bad key"})
+    assert client.post("/auth/email/send-code", headers=auth).status_code == 502
+    email_service.httpx.post = working
+    assert client.post("/auth/email/send-code", headers=auth).status_code == 204
+    monkeypatch.setattr(settings, "EMAIL_API_KEY", "")
+    assert client.post("/auth/email/send-code", headers=auth).status_code == 503
+    assert client.post("/auth/forgot-password", json={"email": "no@example.com"}).status_code == 503
+    assert client.get("/users/me", headers=auth).json()["email_verified"] is None
+
+
+def test_the_closet_comes_in_pages(client, auth):
+    for url in ("item/b", "outfit/a", "item/a", "feedback/x", "item/a-2"):
+        client.put(f"/closet/{url}", data={"data": "{}"}, headers=auth)
+    everything = client.get("/closet", headers=auth).json()
+    pages, after = [], None
+    while page := client.get("/closet", params={"limit": 2, **({"after": after} if after else {})}, headers=auth).json():
+        assert len(page) <= 2
+        pages += page
+        after = f"{page[-1]['kind']}/{page[-1]['id']}"
+    assert pages == everything and len(pages) == 5
+    assert client.get("/closet?after=item", headers=auth).status_code == 422
+
+
+def test_pictures_wait_for_a_free_place(client, monkeypatch):
+    at_once, most, lock = 0, 0, threading.Lock()
+
+    def draw(*_, **__):
+        nonlocal at_once, most
+        with lock:
+            at_once += 1
+            most = max(most, at_once)
+        time.sleep(0.3)
+        with lock:
+            at_once -= 1
+        return JPEG
+
+    monkeypatch.setattr(outfits, "generate_picture", draw)
+    people = [_account(client)[1] for _ in range(5)]
+
+    def everybody():
+        codes = []
+        threads = [threading.Thread(target=lambda a=a: codes.append(_picture(client, a).status_code)) for a in people]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        return sorted(codes)
+
+    assert everybody() == [200] * 5 and most == outfits.PICTURES_AT_ONCE
+    monkeypatch.setattr(outfits, "MAX_WAIT", 0.1)
+    assert everybody() == [200, 200, 200, 409, 409]
+    monkeypatch.setattr(outfits, "MAX_WAIT", 25)
+    assert everybody() == [200] * 5  # those who gave up left no place blocked
+
+
+def test_an_older_database_gets_the_new_column_once(client):
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users DROP COLUMN email_verified"))
+        conn.execute(text("DELETE FROM database_updates"))
+    create_and_update(engine)
+    create_and_update(engine)
+    assert "email_verified" in {c["name"] for c in inspect(engine).get_columns("users")}

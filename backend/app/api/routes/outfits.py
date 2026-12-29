@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
@@ -19,10 +20,12 @@ from app.services.usage import give_back, take_picture, take_suggestion
 MAX_REFERENCE_BYTES = 1024 * 1024
 _picture_slots = TypeAdapter(Annotated[list[PictureSlot], Field(min_length=1, max_length=len(OUTFIT_SLOTS))])
 
-# People whose picture is being made right now: one at a time each. With the time limit of the picture service the wait
-# must fit in the 90 seconds after which the app gives up.
+# People whose picture is being made or waiting right now: one at a time each, and PICTURES_AT_ONCE for everybody.
+# With the time limit of the picture service the wait must fit in the 90 seconds after which the app gives up.
 # shortcut: kept in this process's memory, move to the database when running more than one instance.
 _drawing: set[int] = set()
+PICTURES_AT_ONCE = 3
+_places = asyncio.Semaphore(PICTURES_AT_ONCE)  # first come, first served
 MAX_WAIT = 25
 
 logger = logging.getLogger(__name__)
@@ -107,6 +110,35 @@ def suggest_outfit(payload: OutfitRequest, current_user: User = Depends(get_curr
         raise HTTPException(status_code=502, detail="Styling service unavailable") from exc
 
 
+def _busy(why: str) -> HTTPException:  # 409: the app tries again in a minute
+    return HTTPException(status_code=409, detail=f"{why} Please try again in a minute.")
+
+
+@asynccontextmanager
+async def _turn(user_id: int):
+    """Wait for this person's earlier picture, then for a free place, together at most MAX_WAIT seconds."""
+    give_up = asyncio.get_running_loop().time() + MAX_WAIT
+    try:
+        async with asyncio.timeout_at(give_up):
+            while user_id in _drawing:
+                await asyncio.sleep(1)
+    except TimeoutError as exc:
+        raise _busy("Another picture of yours is still being made.") from exc
+    _drawing.add(user_id)
+    try:
+        try:
+            async with asyncio.timeout_at(give_up):
+                await _places.acquire()
+        except TimeoutError as exc:
+            raise _busy("Many pictures are being made right now.") from exc
+        try:
+            yield
+        finally:
+            _places.release()
+    finally:
+        _drawing.discard(user_id)
+
+
 @router.post("/image", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
 async def outfit_picture(
     slots: str = Form(max_length=10000),
@@ -142,28 +174,20 @@ async def outfit_picture(
 
     user_id = current_user.id
     await run_in_threadpool(db.close)  # no connection is held while waiting
-    for _ in range(MAX_WAIT):
-        if user_id not in _drawing:
-            break
-        await asyncio.sleep(1)
-    if user_id in _drawing:
-        raise HTTPException(status_code=409, detail="Another picture of yours is still being made. Please try again in a minute.")
-    _drawing.add(user_id)
     try:
-        await run_in_threadpool(take_picture, db, user_id)
-        try:
-            picture = await run_in_threadpool(generate_picture, [(s.slot, s.description, s.photo) for s in look], photos, figure)
-        except AIServiceError:
-            await run_in_threadpool(give_back, db, user_id, "picture")
-            raise
+        async with _turn(user_id):
+            await run_in_threadpool(take_picture, db, user_id)
+            try:
+                picture = await run_in_threadpool(generate_picture, [(s.slot, s.description, s.photo) for s in look], photos, figure)
+            except AIServiceError:
+                await run_in_threadpool(give_back, db, user_id, "picture")
+                raise
     except ImagesNotConfigured as exc:
         raise HTTPException(status_code=503, detail="Outfit pictures are not set up on the server yet.") from exc
     except DailyLimitReached as exc:
         raise HTTPException(status_code=429, detail="Today's free outfit pictures are used up. Try again tomorrow.") from exc
     except AIServiceError as exc:
         raise HTTPException(status_code=502, detail="The picture could not be made. Please try again.") from exc
-    finally:
-        _drawing.discard(user_id)
     media_type = next((t for t, sigs in SIGS.items() if picture.startswith(sigs)), None)
     if not media_type:
         raise HTTPException(status_code=502, detail="The picture could not be made. Please try again.")

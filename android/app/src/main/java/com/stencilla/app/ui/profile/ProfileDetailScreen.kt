@@ -85,7 +85,7 @@ fun ProfileDetailScreen(
                 ProfileSections.APPEARANCE -> AppearanceSection()
                 ProfileSections.PRIVACY -> PrivacySection()
                 ProfileSections.DATA -> DataSection()
-                ProfileSections.ACCOUNT -> AccountSection(s.profile.email, onLoggedOut)
+                ProfileSections.ACCOUNT -> AccountSection(s.profile, { viewModel.edit { copy(emailVerified = true) } }, onLoggedOut)
                 else -> HelpSection()
             }
             if (isForm) {

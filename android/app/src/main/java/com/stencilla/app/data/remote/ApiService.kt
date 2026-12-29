@@ -19,6 +19,18 @@ interface ApiService {
     @POST("auth/change-password")
     suspend fun changePassword(@Body request: PasswordChangeRequest): TokenResponse
 
+    @POST("auth/forgot-password")
+    suspend fun sendResetCode(@Body request: EmailRequest): Response<Unit>
+
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body request: PasswordResetRequest): TokenResponse
+
+    @POST("auth/email/send-code")
+    suspend fun sendEmailCode(): Response<Unit>
+
+    @POST("auth/email/confirm")
+    suspend fun confirmEmail(@Body request: CodeRequest): Response<Unit>
+
     @POST("auth/delete-account")
     suspend fun deleteAccount(@Body request: PasswordConfirmRequest): Response<Unit>
 
@@ -42,8 +54,9 @@ interface ApiService {
     suspend fun suggestOutfit(@Body request: OutfitRequest): OutfitResponse
 
     // ─── Closet backup ───────────────────────────────────────────────────────
+    /** The [limit] records behind [after] ("kind/id"), or the first ones. */
     @GET("closet")
-    suspend fun listClosetRecords(): List<ClosetRecordDto>
+    suspend fun listClosetRecords(@Query("limit") limit: Int, @Query("after") after: String?): List<ClosetRecordDto>
 
     @Multipart
     @PUT("closet/{kind}/{id}")

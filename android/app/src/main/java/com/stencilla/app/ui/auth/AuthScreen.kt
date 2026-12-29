@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.stencilla.app.BuildConfig
 import com.stencilla.app.R
+import com.stencilla.app.ui.components.EmailCodeDialog
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.SSpace
@@ -60,6 +61,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var fullName by rememberSaveable { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var forgotten by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.isAuthenticated) {
         if (uiState.isAuthenticated) onAuthSuccess(uiState.isNewAccount)
@@ -125,7 +127,7 @@ fun AuthScreen(
                         )
                     }
                 }
-                uiState.error?.let {
+                uiState.error?.takeIf { !forgotten }?.let {
                     Text(it, style = BodyText, color = SColors.Error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 InkButton(
@@ -137,6 +139,9 @@ fun AuthScreen(
                     submit, Modifier.fillMaxWidth().padding(top = 6.dp).alpha(if (filledIn) 1f else 0.4f),
                     enabled = filledIn && !uiState.isLoading,
                 )
+                if (isLogin && !BuildConfig.BETA) TextButton(
+                    onClick = { viewModel.clearError(); forgotten = true }, Modifier.align(Alignment.CenterHorizontally), enabled = !uiState.isLoading,
+                ) { Text("Forgot password?", style = BodyText, color = SColors.G1) }
                 if (!BuildConfig.BETA) InkButton(
                     if (isLogin) "New here? Create an account" else "I already have an account",
                     { isLogin = !isLogin; viewModel.clearError() }, Modifier.fillMaxWidth(), outlined = true, enabled = !uiState.isLoading,
@@ -157,6 +162,12 @@ fun AuthScreen(
             }
         }
     }
+
+    if (forgotten) EmailCodeDialog(
+        title = "New password", knownEmail = email.trim(), forPassword = true, uiState.isLoading, uiState.error,
+        onSend = viewModel::sendResetCode, onConfirm = viewModel::resetPassword,
+        onDismiss = { forgotten = false; viewModel.clearError() },
+    )
 }
 
 @Composable

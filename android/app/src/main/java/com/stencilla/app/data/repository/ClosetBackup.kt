@@ -112,9 +112,16 @@ class ClosetBackup @Inject constructor(
 
     // ── Server to phone ──
 
+    private suspend fun allRecords(): List<ClosetRecordDto> = buildList {
+        do {
+            val page = api.listClosetRecords(PAGE, lastOrNull()?.let { "${it.kind}/${it.id}" })
+            addAll(page)
+        } while (page.size == PAGE)
+    }
+
     private suspend fun pull() {
         val order = listOf("item", "outfit", "feedback")
-        val remote = api.listClosetRecords().filter { it.kind in order }.sortedBy { order.indexOf(it.kind) }
+        val remote = allRecords().filter { it.kind in order }.sortedBy { order.indexOf(it.kind) }
         val local = records().associateBy { it.key }
         val known = state.getAll().filter { it.key != OWNER }.associateBy { it.key }
         for (record in remote) {
@@ -239,6 +246,7 @@ class ClosetBackup @Inject constructor(
     private companion object {
         const val TAG = "ClosetBackup"
         const val OWNER = "owner"
+        const val PAGE = 200   // records per request
         val REFUSED = setOf(409, 413, 415, 422)
     }
 }

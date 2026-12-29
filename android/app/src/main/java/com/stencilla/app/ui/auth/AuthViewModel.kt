@@ -41,6 +41,18 @@ class AuthViewModel @Inject constructor(
         submit(isNewAccount = true) { authRepository.register(email, password, fullName) }
     }
 
+    fun sendResetCode(email: String, onSent: () -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            val sent = authRepository.sendResetCode(email)
+            _uiState.update { it.copy(isLoading = false, error = sent.exceptionOrNull()?.let(::messageFor)) }
+            if (sent.isSuccess) onSent()
+        }
+    }
+
+    fun resetPassword(email: String, code: String, new: String) =
+        submit(isNewAccount = false) { authRepository.resetPassword(email, code, new) }
+
     fun clearError() = _uiState.update { it.copy(error = null) }
 
     private fun submit(isNewAccount: Boolean, request: suspend () -> Result<Unit>) {

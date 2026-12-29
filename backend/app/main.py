@@ -11,6 +11,7 @@ from app.api.routes import (
     auth, closet, outfits, users, verifier, wardrobe, stylenotes, planner,
 )
 from app.core.config import settings
+from app.db.migrations import create_and_update
 from app.db.session import Base, SessionLocal, engine, get_db
 from app.models import user  # noqa: F401
 from app.services import usage
@@ -20,6 +21,7 @@ logger = logging.getLogger("uvicorn.error")
 
 
 def _ensure_columns() -> None:
+    """For databases from before db/migrations.py; every later change goes there."""
     inspector = inspect(engine)
 
     if "users" in inspector.get_table_names():
@@ -60,8 +62,8 @@ def _lock_tables() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
     _ensure_columns()
+    create_and_update(engine)
     _lock_tables()
     with SessionLocal() as db:
         usage.clean_up(db)
