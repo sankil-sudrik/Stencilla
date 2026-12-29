@@ -27,7 +27,7 @@ for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "
             "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "OTEL_EXPORTER_OTLP_ENDPOINT", "RENDER_GIT_COMMIT"):
     os.environ.pop(key, None)
 # All tests together share these; the tests of a limit set it themselves.
-for key in ("SCANS_PER_DAY_TOTAL", "SUGGESTIONS_PER_DAY_TOTAL", "TIPS_PER_DAY_TOTAL", "REQUESTS_PER_MINUTE"):
+for key in ("SCANS_PER_DAY_TOTAL", "SUGGESTIONS_PER_DAY_TOTAL", "TIPS_PER_DAY_TOTAL", "SIGN_UPS_PER_DAY", "REQUESTS_PER_MINUTE"):
     os.environ[key] = "100000"
 
 from fastapi.testclient import TestClient  # noqa: E402
