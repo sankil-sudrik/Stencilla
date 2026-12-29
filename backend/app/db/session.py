@@ -12,13 +12,14 @@ def _normalize(url: str) -> str:
     return url
 
 
+# hide_parameters: the text of a database error goes to the log and must not hold what people saved.
 if settings.DATABASE_URL:
     url = _normalize(settings.DATABASE_URL)
-    engine = create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=300)
+    engine = create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=300, hide_parameters=True)
 else:
     # Local dev fallback
     url = "sqlite:///./stencilla_dev.db"
-    engine = create_engine(url, connect_args={"check_same_thread": False})
+    engine = create_engine(url, connect_args={"check_same_thread": False}, hide_parameters=True)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

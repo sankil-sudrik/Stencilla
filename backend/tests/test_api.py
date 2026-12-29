@@ -2,7 +2,9 @@
 import asyncio
 import base64
 import json
+import logging
 import re
+import subprocess
 import threading
 import time
 import os
@@ -12,6 +14,7 @@ import types
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -20,7 +23,8 @@ import pytest
 # Work in a temp dir so the tests never see the real .env or stencilla_dev.db.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.chdir(tempfile.mkdtemp())
-for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "EMAIL_API_KEY"):
+for key in ("DATABASE_URL", "GROQ_API_KEY", "RENDER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "EMAIL_API_KEY",
+            "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "OTEL_EXPORTER_OTLP_ENDPOINT", "RENDER_GIT_COMMIT"):
     os.environ.pop(key, None)
 # All tests together share these; the tests of a limit set it themselves.
 for key in ("SCANS_PER_DAY_TOTAL", "SUGGESTIONS_PER_DAY_TOTAL", "TIPS_PER_DAY_TOTAL", "REQUESTS_PER_MINUTE"):
@@ -30,14 +34,15 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import inspect, text  # noqa: E402
 
 from app.api.routes import outfits, planner, stylenotes, wardrobe  # noqa: E402
-from app.core import plans, traffic  # noqa: E402
+from app.core import plans, telemetry, traffic  # noqa: E402
+from app.core.breaker import Breaker, ServiceDown  # noqa: E402
 from app.core.config import Settings, settings  # noqa: E402
 from app.db.migrations import create_and_update  # noqa: E402
 from app.db.session import engine  # noqa: E402
 from app.main import _ensure_columns, app  # noqa: E402
 from app.models.closet import ClosetRecord  # noqa: E402
 from app.models.user import User  # noqa: E402
-from app.services import email_service, groq_service, image_service  # noqa: E402
+from app.services import cache, email_service, groq_service, image_service  # noqa: E402
 
 SHIRT = {"id": "a", "category": "top"}
 
@@ -46,6 +51,12 @@ SHIRT = {"id": "a", "category": "top"}
 def client():
     with TestClient(app, raise_server_exceptions=False) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def nothing_is_paused():
+    for breaker in (groq_service._vision, groq_service._text, image_service._pictures, cache._redis):
+        breaker.reset()
 
 
 @pytest.fixture
@@ -849,3 +860,167 @@ def test_an_older_database_gets_the_new_column_once(client):
     create_and_update(engine)
     create_and_update(engine)
     assert {"email_verified", "plus_until"} <= {c["name"] for c in inspect(engine).get_columns("users")}
+
+
+def _groq_says(monkeypatch, content):
+    """Every question to the AI gets content(); the questions are in the list this returns."""
+    asked = []
+
+    def answer(**request):
+        asked.append(request)
+        message = types.SimpleNamespace(content=content())
+        return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
+
+    completions = types.SimpleNamespace(completions=types.SimpleNamespace(create=answer))
+    monkeypatch.setattr(groq_service, "_groq", lambda: types.SimpleNamespace(chat=completions))
+    return asked
+
+
+@pytest.fixture
+def redis(monkeypatch):
+    """What Redis holds, as {name: (answer, seconds)}; "down" in it makes every command fail."""
+    held = {}
+
+    def post(url, json, timeout, headers):
+        assert (url, headers["Authorization"]) == ("https://redis.test", "Bearer secret")
+        if "down" in held:
+            raise httpx.ConnectTimeout("too slow")
+        if json[0] == "GET":
+            result = held.get(json[1], (None,))[0]
+        else:
+            held[json[1]], result = (json[2], json[4]), "OK"
+        return httpx.Response(200, json={"result": result}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(settings, "UPSTASH_REDIS_REST_URL", "https://redis.test")
+    monkeypatch.setattr(settings, "UPSTASH_REDIS_REST_TOKEN", "secret")
+    monkeypatch.setattr(cache, "httpx", types.SimpleNamespace(post=post))
+    return held
+
+
+def test_the_same_photo_is_read_once(client, redis, monkeypatch):
+    piece = {"category": "top", "details": {"neckline": "polo collar"}}
+    asked = _groq_says(monkeypatch, lambda: json.dumps({"pieces": [piece]}))
+
+    def scan(me, photo=JPEG, **data):
+        reply = client.post("/wardrobe/pieces", files={"image": ("a.jpg", photo, "image/jpeg")}, data=data, headers=me)
+        assert reply.status_code == 200
+        return reply.json()
+
+    def scans_left(me):
+        return _my_plan(client, me)["scans_month"]
+
+    me, other = _account(client)[1], _account(client)[1]
+    first, left = scan(me), scans_left(me)
+    assert scan(me) == scan(other) == first and len(asked) == 1 and scans_left(me) == left
+    assert [seconds for _, seconds in redis.values()] == [7 * cache.DAY]
+    assert client.post("/wardrobe/pieces", files={"image": ("a.jpg", JPEG, "image/jpeg")}).status_code == 401
+    scan(me, correction="it is a dress")
+    scan(me, photo=JPEG + b"1")
+    assert len(asked) == 3
+    del piece["details"]  # an incomplete reading is not kept
+    scan(me, photo=JPEG + b"2")
+    scan(me, photo=JPEG + b"2")
+    assert len(asked) == 5
+    redis["down"] = True
+    scan(me)
+    assert len(asked) == 6
+
+
+def test_the_same_closet_gets_its_tip_once(client, redis, monkeypatch):
+    asked = _groq_says(monkeypatch, lambda: "Add a belt.")
+    ask = lambda items: client.post("/wardrobe/analytics", json={"items": items}, headers=me).json()["ai_suggestion"]  # noqa: E731
+    me = _account(client)[1]
+    assert [ask([SHIRT]), ask([SHIRT])] == ["Add a belt."] * 2 and len(asked) == 1
+    me = _account(client)[1]
+    ask([SHIRT, {"id": "b", "category": "shoes"}])
+    assert len(asked) == 2
+
+
+def test_a_service_that_is_down_is_left_alone_for_a_while(monkeypatch):
+    now, asked = [1000.0], []
+    monkeypatch.setattr("app.core.breaker.time", types.SimpleNamespace(monotonic=lambda: now[0]))
+    breaker = Breaker("test", was_down=lambda exc: isinstance(exc, OSError), limit=2, pause=30)
+
+    def ask(error=None):
+        def service():
+            asked.append(error)
+            if error:
+                raise error
+            return "answer"
+        try:
+            return breaker.call(service)
+        except Exception as exc:
+            return type(exc)
+
+    ask(OSError()), ask(ValueError()), ask(OSError())  # a bad photo is not a service that is down
+    assert ask() == "answer"
+    ask(OSError()), ask(OSError())
+    assert ask() is ServiceDown and len(asked) == 6
+    now[0] += 31
+    assert ask(OSError()) is OSError and ask() is ServiceDown
+    now[0] += 31
+    assert [ask(), ask()] == ["answer", "answer"]
+
+
+def test_a_paused_service_costs_nobody_a_scan(client, auth, monkeypatch):
+    monkeypatch.setattr(groq_service._vision, "_failures", groq_service._vision.limit)
+    monkeypatch.setattr(groq_service._vision, "_closed_until", time.monotonic() + 60)
+    before = _my_plan(client, auth)["scans_month"]
+    photo = {"image": ("a.jpg", JPEG + b"paused", "image/jpeg")}
+    assert client.post("/wardrobe/pieces", files=photo, headers=auth).status_code in (502, 503)
+    assert _my_plan(client, auth)["scans_month"] == before
+
+
+def test_a_log_line_is_json():
+    record = logging.LogRecord("uvicorn.error", logging.INFO, "", 0, "GET %s", ("/x",), None)
+    record.request = {"route": "/x", "status": 200}
+    line = json.loads(telemetry.JsonLines().format(record))
+    assert (line["level"], line["message"], line["route"], line["status"]) == ("INFO", "GET /x", "/x", 200)
+
+
+def test_times_traces_and_logs_are_sent_without_personal_data():
+    """In a process of its own, because it is set up once at the start."""
+    received = {}
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["content-length"]))
+            received[self.path] = received.get(self.path, b"") + body
+            assert self.headers["authorization"] == "Basic abc"
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    receiver = ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+    threading.Thread(target=receiver.serve_forever, daemon=True).start()
+    script = """
+import logging
+logging.getLogger("uvicorn").setLevel("INFO")  # as uvicorn does
+from fastapi.testclient import TestClient
+from app.main import app
+from app.services import groq_service
+with TestClient(app) as client:
+    me = {"email": "private@example.com", "password": "correct-horse"}
+    client.post("/auth/register", json=me)
+    client.delete("/closet/item/private-id?query=private", headers={"Authorization": "Bearer private"})
+    client.get("/health")
+def bad(): raise ValueError("private answer")
+try: groq_service.twice("Tagging", bad)
+except groq_service.AIServiceError: pass
+try: groq_service._vision.call(bad)
+except ValueError: pass
+"""
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "OTEL_EXPORTER_OTLP_COMPRESSION": "none",
+           "OTEL_EXPORTER_OTLP_ENDPOINT": f"http://127.0.0.1:{receiver.server_port}/otlp",
+           "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20abc"}
+    done = subprocess.run([sys.executable, "-c", script], cwd=tempfile.mkdtemp(), env=env, capture_output=True, text=True, timeout=60)
+    receiver.shutdown()
+    assert done.returncode == 0, done.stderr
+    traces, times, logs = (received[f"/otlp/v1/{kind}"] for kind in ("traces", "metrics", "logs"))
+    assert b"POST /auth/register" in traces and b"database INSERT" in traces and b"ask ai photos" in traces
+    assert b"http.server.request.duration" in times and b"/closet/{kind}" in times and b"outside.call.duration" in times
+    assert b"POST /auth/register 200" in logs and b"Tagging failed: ValueError" in logs
+    everything = traces + times + logs
+    assert b"private" not in everything and b"/health" not in everything

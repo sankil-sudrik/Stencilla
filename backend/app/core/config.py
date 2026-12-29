@@ -39,9 +39,18 @@ class Settings(BaseSettings):
     EMAILS_PER_DAY: int = 5
     EMAILS_PER_DAY_TOTAL: int = 250  # the free plan sends 300
 
+    # Keeps AI answers so the same photo or closet is not sent twice (Upstash Redis). Leave empty to switch it off.
+    UPSTASH_REDIS_REST_URL: str = ""
+    UPSTASH_REDIS_REST_TOKEN: str = ""
+
+    # Times, traces and logs in Grafana Cloud. Empty is off; its password goes in OTEL_EXPORTER_OTLP_HEADERS, which the
+    # OpenTelemetry library reads itself.
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+
     REQUESTS_PER_MINUTE: int = 300  # per internet address; many phones of one mobile network share an address
 
     RENDER: bool = False  # Render sets this to true on every service
+    RENDER_GIT_COMMIT: str = ""  # and this to the version that runs
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

@@ -1,13 +1,16 @@
+import json
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.api.routes.verifier import SIGS
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.outfit import (
     ClothingTagResponse, FoundPieces, WardrobeAnalyticsRequest, WardrobeAnalyticsResponse,
 )
+from app.services import cache
 from app.services.groq_service import (
     AIServiceError, find_pieces, generate_ai_wardrobe_suggestion, service_was_down, twice,
 )
@@ -24,7 +27,8 @@ async def tag_pieces(
     correction: str | None = Form(None, max_length=600),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    """The tags of every piece in the photo and where it is. The photo is not stored."""
+    """The tags of every piece in the photo and where it is. The photo is not stored; the tags are kept for a week, without
+    whose they are, for when the same photo comes again."""
     image_bytes = await image.read(MAX_IMAGE_BYTES + 1)
     if len(image_bytes) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
@@ -34,15 +38,22 @@ async def tag_pieces(
     content_type = next((t for t, sigs in SIGS.items() if image_bytes.startswith(sigs)), None)
     if not content_type:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
+    # Whoever corrects a reading wants a new one.
+    name = None if correction else cache.key("photo", settings.GROQ_VISION_MODEL, image_bytes)
+    if name and (kept := await run_in_threadpool(cache.find, name)):
+        return FoundPieces(**kept)
     user_id = current_user.id
     await run_in_threadpool(take_scan, db, current_user)
     try:
-        return await run_in_threadpool(twice, "Clothing recognition", lambda: FoundPieces(
+        found = await run_in_threadpool(twice, "Clothing recognition", lambda: FoundPieces(
             pieces=find_pieces(image_bytes, content_type=content_type, correction=correction)))
     except AIServiceError as exc:
         if service_was_down(exc):
             await run_in_threadpool(give_back, db, user_id, "scan")
         raise HTTPException(status_code=502, detail="Tagging service unavailable") from exc
+    if name and all(piece.ai_image_description for piece in found.pieces):  # an incomplete reading is worth another try
+        await run_in_threadpool(cache.keep, name, found.model_dump(), 7 * cache.DAY)
+    return found
 
 
 @router.post("/tag", response_model=ClothingTagResponse)
@@ -57,12 +68,19 @@ def wardrobe_analytics(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     """Compute wardrobe overview, smart categories, and top colors from client-sent tag data.
-    Also returns an AI suggestion sentence. Nothing sent here is stored."""
+    Also returns an AI suggestion sentence. Nothing sent here is stored; the sentence is kept for a day,
+    without whose it is, for when the same closet comes again."""
     result = compute_analytics(payload)
     user_id, goal, colors = current_user.id, current_user.style_goal, current_user.preferred_colors
-    if take_tip(db, current_user):
-        result.ai_suggestion = generate_ai_wardrobe_suggestion([i.model_dump() for i in payload.items], goal, colors)
-        if not result.ai_suggestion:
+    items = [i.model_dump() for i in payload.items]
+    name = cache.key("tip", settings.GROQ_TEXT_MODEL, json.dumps([items, goal, colors], default=str))
+    if kept := cache.find(name):
+        result.ai_suggestion = kept
+    elif take_tip(db, current_user):
+        result.ai_suggestion = generate_ai_wardrobe_suggestion(items, goal, colors)
+        if result.ai_suggestion:
+            cache.keep(name, result.ai_suggestion, cache.DAY)
+        else:
             give_back(db, user_id, "tip")
     return result
 

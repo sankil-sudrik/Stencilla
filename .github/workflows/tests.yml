@@ -39,3 +39,16 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - run: bash ./gradlew testDebugUnitTest
+
+  # Only here does the live server get a new version: after the tests, watched, and taken back when it does not work.
+  update:
+    needs: [server, app]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: update-server
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/update_server.py
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}

@@ -25,4 +25,12 @@ services:
         sync: false
       - key: EMAIL_API_KEY   # codes by email; without it nobody can reset a forgotten password
         sync: false
+      - key: UPSTASH_REDIS_REST_URL   # reuses AI answers; the app works without it
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT   # times, traces and logs in Grafana Cloud; the app works without it
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_HEADERS
+        sync: false
     healthCheckPath: /health

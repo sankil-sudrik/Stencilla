@@ -12,6 +12,7 @@ from collections.abc import Callable
 from itertools import zip_longest
 from typing import TypeVar
 from groq import APIConnectionError, Groq, InternalServerError, RateLimitError
+from app.core.breaker import Breaker, ServiceDown
 from app.core.config import settings
 
 T = TypeVar("T")
@@ -19,6 +20,9 @@ logger = logging.getLogger(__name__)
 _client: Groq | None = None
 # The app gives up after 90 seconds: two tries and the pause between them must fit in that.
 TIMEOUT, MAX_PAUSE = 32, 15
+_DOWN = (RateLimitError, InternalServerError, APIConnectionError)
+# One each: the limits of the service count per model.
+_vision, _text = (Breaker(name, was_down=lambda exc: isinstance(exc, _DOWN)) for name in ("ai photos", "ai text"))
 
 
 def _groq() -> Groq:
@@ -35,7 +39,7 @@ class AIServiceError(Exception):
 def service_was_down(error: AIServiceError) -> bool:
     """twice() gave up because the service was busy or out of reach, not because of the photo."""
     cause = getattr(error.__cause__, "__cause__", None)
-    return isinstance(cause, (RateLimitError, InternalServerError, APIConnectionError))
+    return isinstance(cause, (*_DOWN, ServiceDown))
 
 
 def _pause(error: Exception) -> float:
@@ -53,7 +57,8 @@ def twice(what: str, ask: Callable[[], T]) -> T:
         try:
             return ask()
         except (AIServiceError, ValueError, TypeError) as exc:
-            logger.warning("%s failed: %s: %s", what, type(exc).__name__, str(exc)[:300])
+            logger.warning("%s failed: %s: %s", what, type(exc).__name__, str(exc)[:300],
+                           extra={"dashboard_text": f"{what} failed: {type(exc.__cause__ or exc).__name__}"})
             if last_try:
                 raise AIServiceError(str(exc)) from exc
             time.sleep(_pause(exc))
@@ -184,7 +189,7 @@ def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg", correction
             "and trust the owner about it, but keep to the format above. " + json.dumps(correction, ensure_ascii=False)
         )
     try:
-        resp = _groq().chat.completions.create(
+        resp = _vision.call(lambda: _groq().chat.completions.create(
             model=settings.GROQ_VISION_MODEL,
             messages=[{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
@@ -194,7 +199,7 @@ def find_pieces(image_bytes: bytes, content_type: str = "image/jpeg", correction
             reasoning_effort="none",
             temperature=0.1,
             response_format={"type": "json_object"},
-        )
+        ))
         found = _extract_json(resp.choices[0].message.content or "").get("pieces")
         pieces = [{**_clean_tags(p), "box": _clean_box(p.get("box")), "ai_image_description": _describe(p.get("details"))}
                   for p in found or [] if isinstance(p, dict)]
@@ -315,14 +320,14 @@ The fits the user prefers come first. When the profile has a body_shape, choose 
 In every text, name pieces by what they are and never by their id."""
 
     try:
-        resp = _groq().chat.completions.create(
+        resp = _text.call(lambda: _groq().chat.completions.create(
             model=settings.GROQ_TEXT_MODEL,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=4096,
             reasoning_effort="low",
             temperature=0.3,
             response_format=_OUTFIT_FORMAT,
-        )
+        ))
         result = _extract_json(resp.choices[0].message.content or "")
         for pick in result.get("slots") or []:
             pick["item_id"] = ids.get(str(pick["item_id"]).strip())
@@ -344,7 +349,7 @@ def verify_outfit(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
         "Be concise, constructive and specific. No markdown."
     )
     try:
-        resp = _groq().chat.completions.create(
+        resp = _vision.call(lambda: _groq().chat.completions.create(
             model=settings.GROQ_VISION_MODEL,
             messages=[{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{b64}"}},
@@ -353,7 +358,7 @@ def verify_outfit(image_bytes: bytes, content_type: str = "image/jpeg") -> dict:
             max_completion_tokens=1024,
             reasoning_effort="none",
             temperature=0.2,
-        )
+        ))
         return _extract_json(resp.choices[0].message.content or "")
     except AIServiceError:
         raise
@@ -378,13 +383,13 @@ def generate_ai_wardrobe_suggestion(items: list[dict], style_goal: str | None, p
         f"Wardrobe: {summary}. Return only the tip text, no JSON."
     )
     try:
-        resp = _groq().chat.completions.create(
+        resp = _text.call(lambda: _groq().chat.completions.create(
             model=settings.GROQ_TEXT_MODEL,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=1024,
             reasoning_effort="low",
             temperature=0.5,
-        )
+        ))
         return (resp.choices[0].message.content or "").strip()
     except Exception:
         return ""  # the app keeps showing the last one

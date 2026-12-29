@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.routes import (
     auth, closet, outfits, users, verifier, wardrobe, stylenotes, planner,
 )
+from app.core import telemetry
 from app.core.config import settings
 from app.core.traffic import SameRequestOnce, too_many
 from app.db.migrations import create_and_update
@@ -19,6 +20,7 @@ from app.services import usage
 
 MAX_BODY = 11 * 1024 * 1024  # a 10 MB photo and its form
 logger = logging.getLogger("uvicorn.error")
+telemetry.start()
 
 
 def _ensure_columns() -> None:
@@ -73,7 +75,9 @@ async def lifespan(app: FastAPI):
 
 # The list of all addresses is only for developers.
 _docs = {"openapi_url": None} if settings.RENDER else {}
-app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, max_body_size=MAX_BODY, **_docs)
+# Its own telemetry would send full addresses with ids and error texts, and count every request twice.
+_quiet = {"tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False}
+app = FastAPI(title=settings.APP_NAME, lifespan=lifespan, max_body_size=MAX_BODY, telemetry=_quiet, **_docs)
 
 app.add_middleware(
     CORSMiddleware,
@@ -87,18 +91,23 @@ app.add_middleware(SameRequestOnce, max_body=MAX_BODY)
 @app.middleware("http")
 async def log_request(request: Request, call_next):
     """The address pattern, result and time; never who asked, ids or what was sent."""
+    if request.url.path.startswith("/health"):
+        return await call_next(request)
     start, status = time.perf_counter(), 500
-    try:
-        if not request.url.path.startswith("/health") and too_many(request):
-            response = JSONResponse(status_code=429, content={"detail": "Too many requests at once. Please wait a minute."})
-        else:
-            response = await call_next(request)
-        status = response.status_code
-        return response
-    finally:
-        path = getattr(request.scope.get("route"), "path", "(unknown address)")
-        if not path.startswith("/health"):
-            logger.info("%s %s %s %d ms", request.method, path, status, (time.perf_counter() - start) * 1000)
+    with telemetry.request_span():
+        try:
+            if too_many(request):
+                response = JSONResponse(status_code=429, content={"detail": "Too many requests at once. Please wait a minute."})
+            else:
+                response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            path = getattr(request.scope.get("route"), "path", "(unknown address)")
+            seconds = time.perf_counter() - start
+            telemetry.note_request(request.method, path, status, seconds)
+            logger.info("%s %s %s %d ms", request.method, path, status, seconds * 1000, extra={
+                "request": {"method": request.method, "route": path, "status": status, "ms": round(seconds * 1000)}})
 
 
 # Postgres enforces column lengths and NOT NULL; report those as bad input, not a crash.

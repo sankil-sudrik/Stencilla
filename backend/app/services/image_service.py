@@ -6,10 +6,13 @@ from pathlib import Path
 
 import httpx
 
+from app.core.breaker import Breaker
 from app.core.config import settings
 from app.services.groq_service import AIServiceError
 
 logger = logging.getLogger(__name__)
+_pictures = Breaker("ai pictures", was_down=lambda exc: isinstance(exc, httpx.TransportError) or (
+    isinstance(exc, httpx.HTTPStatusError) and (exc.response.status_code == 429 or exc.response.is_server_error)))
 MAX_PHOTOS = 3  # the model takes 4 references, each smaller than 512x512, and the studio picture is the first
 
 class ImagesNotConfigured(AIServiceError):
@@ -93,14 +96,18 @@ def generate_picture(slots: list[Slot], photos: list[tuple[bytes, str]], figure:
     form: list = [("prompt", (None, build_prompt(slots, len(photos), figure))), ("width", (None, "768")), ("height", (None, "1024"))]
     form += [(f"input_image_{n}", (f"{n}", data, content_type)) for n, (data, content_type) in enumerate(references)]
     url = f"https://api.cloudflare.com/client/v4/accounts/{settings.CLOUDFLARE_ACCOUNT_ID}/ai/run/{settings.CLOUDFLARE_IMAGE_MODEL}"
-    try:
+
+    def ask() -> dict:
         resp = httpx.post(url, headers={"Authorization": f"Bearer {settings.CLOUDFLARE_API_TOKEN}"}, files=form, timeout=60)
         if resp.is_error:
             logger.warning("Cloudflare refused the picture: %s %s", resp.status_code, resp.text[:300])
         if resp.status_code == 429 and "daily" in resp.text.lower():
             raise DailyLimitReached(resp.text[:200])
         resp.raise_for_status()
-        body = resp.json()
+        return resp.json()
+
+    try:
+        body = _pictures.call(ask)
         return base64.b64decode((body.get("result") or body)["image"])
     except AIServiceError:
         raise
