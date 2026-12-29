@@ -1,7 +1,8 @@
 import asyncio
 import logging
+import secrets
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -13,8 +14,9 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.outfit import OutfitRequest, OutfitResponse, PictureSlot, WardrobeItemInput
 from app.schemas.user import ProfileUpdate
+from app.services import cache
 from app.services.groq_service import OUTFIT_SLOTS, AIServiceError, generate_outfit, twice
-from app.services.image_service import DailyLimitReached, ImagesNotConfigured, generate_picture
+from app.services.image_service import DailyLimitReached, ImagesNotConfigured, body_of, generate_picture
 from app.services.usage import give_back, take_picture, take_suggestion
 
 MAX_REFERENCE_BYTES = 1024 * 1024
@@ -22,11 +24,12 @@ _picture_slots = TypeAdapter(Annotated[list[PictureSlot], Field(min_length=1, ma
 
 # People whose picture is being made or waiting right now: one at a time each, and PICTURES_AT_ONCE for everybody.
 # With the time limit of the picture service the wait must fit in the 90 seconds after which the app gives up.
-# shortcut: kept in this process's memory, move to the database when running more than one instance.
+# One at a time each holds for all copies of the server (cache.claim), the places are for each copy by itself.
 _drawing: set[int] = set()
 PICTURES_AT_ONCE = 3
 _places = asyncio.Semaphore(PICTURES_AT_ONCE)  # first come, first served
 MAX_WAIT = 25
+TURN = 120  # seconds until a turn nobody gave back ends by itself
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/outfits", tags=["outfits"])
@@ -133,7 +136,13 @@ async def _turn(user_id: int):
     except TimeoutError as exc:
         raise _busy("Another picture of yours is still being made.") from exc
     _drawing.add(user_id)
+    turn, mark = f"drawing:{user_id}", secrets.token_hex(8)  # for the other copies of the server
     try:
+        # not under timeout_at: a claim cut off halfway would still arrive after its release
+        while not await run_in_threadpool(cache.claim, turn, mark, TURN):
+            if asyncio.get_running_loop().time() >= give_up:
+                raise _busy("Another picture of yours is still being made.")
+            await asyncio.sleep(1)
         try:
             async with asyncio.timeout_at(give_up):
                 await _places.acquire()
@@ -145,19 +154,19 @@ async def _turn(user_id: int):
             _places.release()
     finally:
         _drawing.discard(user_id)
+        await run_in_threadpool(cache.release, turn, mark)
 
 
 @router.post("/image", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
 async def outfit_picture(
     slots: str = Form(max_length=10000),
     images: list[UploadFile] = File(default=[]),
-    figure: Literal["mannequin", "male", "female"] = Form("mannequin"),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
     """One picture of the whole outfit, or of one piece on the mannequin when there is a single slot; then a second image may
     show its fabric close up. `slots` is a JSON list of {slot, description, photo}, where photo is the index of
     the image that shows it. Slots with the same photo stand side by side in it, in this order. App versions up to 4 send
-    no photo: there images[i] shows slots[i]."""
+    no photo: there images[i] shows slots[i]. Up to 1.8.0 they also send a `figure`, which no longer changes anything."""
     try:
         look = _picture_slots.validate_json(slots)
     except ValidationError as exc:
@@ -180,13 +189,13 @@ async def outfit_picture(
             raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
         photos.append((data, content_type))
 
-    user_id = current_user.id
+    user_id, body = current_user.id, body_of(current_user)
     await run_in_threadpool(db.close)  # no connection is held while waiting
     try:
         async with _turn(user_id):
             await run_in_threadpool(take_picture, db, current_user)
             try:
-                picture = await run_in_threadpool(generate_picture, [(s.slot, s.description, s.photo) for s in look], photos, figure)
+                picture = await run_in_threadpool(generate_picture, [(s.slot, s.description, s.photo) for s in look], photos, body)
             except AIServiceError:
                 await run_in_threadpool(give_back, db, user_id, "picture")
                 raise

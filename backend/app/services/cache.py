@@ -1,9 +1,12 @@
-"""Answers of the AI kept for a while in Redis (Upstash), so the same photo or closet is not sent twice.
-Only what the AI answered is kept, under a fingerprint of the question: no photo and no person. Without the keys, or when
-Redis is down, nothing is found and the AI is asked as usual."""
+"""What every copy of the server must know at once, kept for a while in Redis (Upstash).
+Answers of the AI, so the same photo or closet is not sent twice: only the answer is kept, under a fingerprint of the
+question, no photo and no person. Counters and turns: names hold a fingerprint or an account's number, never an email.
+Without the keys, or when Redis is down, the AI is asked as usual and this process counts by itself."""
 import hashlib
 import json
 import logging
+import threading
+import time
 
 import httpx
 
@@ -53,3 +56,44 @@ def find(name: str):
 
 def keep(name: str, answer, seconds: int) -> None:
     _ask("SET", name, json.dumps(answer), "EX", seconds)
+
+
+# Each script is one step for Redis, so two copies of the server cannot get in between.
+_COUNT = "local n=redis.call('INCR',KEYS[1]) if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end return n"
+_CLAIM = "return redis.call('SET',KEYS[1],ARGV[1],'NX','EX',ARGV[2]) and 1 or 0"
+_RELEASE = "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0"
+_counts: dict[str, tuple[int, float]] = {}  # name: how many, until when
+_lock = threading.Lock()
+
+
+def count(name: str, seconds: int) -> int:
+    """How many times this was counted, this time included, within `seconds` of the first."""
+    counted = _ask("EVAL", _COUNT, 1, name, seconds)
+    if counted is not None:
+        return counted
+    now = time.monotonic()
+    with _lock:
+        if len(_counts) > 5000:
+            for old in [k for k, (_, until) in _counts.items() if until <= now]:
+                del _counts[old]
+        n, until = _counts.get(name, (0, 0))
+        n, until = (n + 1, until) if until > now else (1, now + seconds)
+        _counts[name] = (n, until)
+        return n
+
+
+def forget(name: str) -> None:
+    _ask("DEL", name)
+    with _lock:
+        _counts.pop(name, None)
+
+
+def claim(name: str, mark: str, seconds: int) -> bool:
+    """Take a turn nobody else has. It ends by itself after `seconds`, in case the server stops before giving it back.
+    Without Redis it is always given, so the caller also keeps its own list."""
+    return _ask("EVAL", _CLAIM, 1, name, mark, seconds) != 0
+
+
+def release(name: str, mark: str) -> None:
+    """Give back a turn, unless it ended by itself and somebody else has it now."""
+    _ask("EVAL", _RELEASE, 1, name, mark)

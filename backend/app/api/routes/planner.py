@@ -32,15 +32,21 @@ def _to_response(e: PlannerEvent) -> PlannerEventResponse:
 def list_events(
     from_date: str | None = Query(default=None, description="YYYY-MM-DD"),
     to_date: str | None = Query(default=None, description="YYYY-MM-DD"),
+    limit: int | None = Query(default=None, ge=1, le=500),
+    after: int = 0,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """One page of `limit` events, starting behind the id `after`. Apps up to 1.8 send neither and get everything."""
     q = db.query(PlannerEvent).filter(PlannerEvent.user_id == current_user.id)
     if from_date:
         q = q.filter(PlannerEvent.event_date >= from_date)
     if to_date:
         q = q.filter(PlannerEvent.event_date <= to_date)
-    events = q.order_by(PlannerEvent.event_date.asc(), PlannerEvent.event_time.asc()).all()
+    if limit:
+        events = q.filter(PlannerEvent.id > after).order_by(PlannerEvent.id).limit(limit)
+    else:
+        events = q.order_by(PlannerEvent.event_date.asc(), PlannerEvent.event_time.asc())
     return [_to_response(e) for e in events]
 
 

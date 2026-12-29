@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.stencilla.app.data.local.db.ClothingItemEntity
 import com.stencilla.app.data.local.db.title
+import com.stencilla.app.data.repository.goesOnMannequin
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.SSpace
@@ -71,8 +73,9 @@ fun Shelf(name: String, items: List<ClothingItemEntity>, height: Dp, selectedId:
             items(items, key = { it.id }) { item ->
                 val on = item.id == selectedId
                 Column(Modifier.widthIn(min = 44.dp).semantics { selected = on }.pressable(SShapes.Card, { onSelect(item) }), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // The place is as wide before the picture is there as after, so nothing jumps. Mannequin pictures are 3:4.
                     AsyncImage(
-                        File(item.localImagePath), item.title, Modifier.height(height).widthIn(max = 190.dp).padding(bottom = 3.dp)
+                        File(item.localImagePath), item.title, Modifier.height(height).width(if (item.goesOnMannequin) height * 0.75f else height).padding(bottom = 3.dp)
                             .then(if (item.localImagePath.endsWith(ImageFileUtil.WORN)) Modifier.fadeIntoStudio() else Modifier),
                         alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit,
                     )

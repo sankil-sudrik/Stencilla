@@ -11,6 +11,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -18,10 +20,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.stencilla.app.ui.components.StencillaBottomBar
+import com.stencilla.app.ui.components.StencillaSideBar
 import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.navigation.Routes
 import com.stencilla.app.ui.navigation.openTab
@@ -60,20 +64,25 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val currentEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = currentEntry?.destination?.route
+                val onTab = currentRoute in BOTTOM_NAV_ROUTES
+                val wide = LocalConfiguration.current.screenWidthDp >= 600   // a tablet or a phone on its side
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     // also the strip behind the clock, so it follows the page
                     containerColor = if (currentRoute == Routes.PLANNER) SColors.PlannerBg else SColors.BgPage,
                     bottomBar = {
-                        if (currentRoute in BOTTOM_NAV_ROUTES) {
+                        if (onTab && !wide) {
                             StencillaBottomBar(currentRoute, navController::openTab)
                         }
                     }
                 ) { innerPadding ->
-                    // On a tablet or a phone on its side the page stays a readable column in the middle.
-                    Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = 640.dp)) { StencillaNavGraph(navController = navController) }
+                    Row(Modifier.fillMaxSize()) {
+                        if (onTab && wide) StencillaSideBar(currentRoute, navController::openTab)
+                        // On a wide screen the page stays a readable column in the middle.
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = if (onTab) 840.dp else 640.dp)) { StencillaNavGraph(navController = navController) }
+                        }
                     }
                 }
             }

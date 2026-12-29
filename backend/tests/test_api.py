@@ -34,7 +34,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import inspect, text  # noqa: E402
 
 from app.api.routes import outfits, planner, stylenotes, wardrobe  # noqa: E402
-from app.core import plans, telemetry, traffic  # noqa: E402
+from app.core import plans, security, telemetry, traffic  # noqa: E402
 from app.core.breaker import Breaker, ServiceDown  # noqa: E402
 from app.core.config import Settings, settings  # noqa: E402
 from app.db.migrations import create_and_update  # noqa: E402
@@ -179,8 +179,8 @@ def test_every_piece_in_a_photo_is_found(client, auth, monkeypatch):
 def test_one_piece_is_drawn_alone_on_the_mannequin(client, auth, monkeypatch):
     drawn = {}
 
-    def draw(slots, photos, figure):
-        drawn.update(prompt=image_service.build_prompt(slots, len(photos), figure), photos=len(photos), view=image_service._view(slots))
+    def draw(slots, photos, body):
+        drawn.update(body=body, prompt=image_service.build_prompt(slots, len(photos), body), photos=len(photos), view=image_service._view(slots))
         return JPEG
 
     monkeypatch.setattr(outfits, "generate_picture", draw)
@@ -188,13 +188,29 @@ def test_one_piece_is_drawn_alone_on_the_mannequin(client, auth, monkeypatch):
     for photo_index in (0, None):
         one = {"slots": json.dumps([{"slot": "bottom", "description": "blue jeans", "photo": photo_index}])}
         assert client.post("/outfits/image", data=one, files=[photo, photo], headers=auth).status_code == 200
-    assert drawn["photos"] == 2 and drawn["view"] == "lower" and "faceless" in drawn["prompt"] and "close-up of its fabric" in drawn["prompt"]
+    assert drawn["photos"] == 2 and drawn["view"] == "lower" and "faceless" in drawn["prompt"] and "close-up of it" in drawn["prompt"]
     assert "follow the description: the owner corrected it" in drawn["prompt"]
     assert client.post("/outfits/image", data=one, files=[photo] * 3, headers=auth).status_code == 400
-    # A person only when the user chose one, and always the same one.
+    # Older app versions can still ask for a human model: they get the mannequin too.
     assert client.post("/outfits/image", data={**one, "figure": "female"}, files=[photo], headers=auth).status_code == 200
-    assert "always the same woman" in drawn["prompt"] and "faceless" not in drawn["prompt"]
-    assert client.post("/outfits/image", data={**one, "figure": "cat"}, files=[photo], headers=auth).status_code == 422
+    assert drawn["body"] is None and "faceless" in drawn["prompt"]
+    # The mannequin has the body from the profile, and a top alone is shown on a half figure without legs.
+    top = {"slots": json.dumps([{"slot": "top", "description": "Neckline: camp collar", "photo": 0}])}
+    for profile, body in [({"gender": "female", "body_shape": "hourglass", "body_type": "plus_size"}, "female-hourglass-full"),
+                          ({"body_type": None, "height_cm": 180, "weight_kg": 60}, "female-hourglass-slim"),
+                          ({"gender": "male", "body_shape": "../../x"}, "male-trapezoid-slim")]:
+        assert client.put("/users/me", json=profile, headers=auth).status_code == 200
+        assert client.post("/outfits/image", data=top, files=[photo] * 2, headers=auth).status_code == 200
+        assert drawn["body"] == body and (image_service._STUDIO / f"{body}-half.jpg").exists()
+    assert drawn["view"] == "half" and "ends at the hips" in drawn["prompt"] and "jeans" not in drawn["prompt"]
+    assert "V-shaped notch" in drawn["prompt"] and "a slim male body" in drawn["prompt"]
+
+
+def test_picture_instructions_fit_what_the_model_reads():
+    """The description comes last, so everything before it has to leave room in the first 2,000 characters or so."""
+    for slots in ([("top", "", 0)], [(s, "", None) for s in ("outerwear", "shoes")]):
+        assert len(image_service.build_prompt(slots, 2, "male-inverted_triangle-full")) < 1700
+    assert all((image_service._STUDIO / f"{body}-{view}.jpg").exists() for body in image_service._BODIES for view in ("half", "lower"))
 
 
 def test_every_profile_column_is_added_to_an_existing_database(client):
@@ -322,7 +338,7 @@ def test_outfit_picture(client, auth, monkeypatch):
     cloudflare(200, {"success": True, "result": {"image": base64.b64encode(JPEG).decode()}})
     r = client.post("/outfits/image", data=LOOK, files=photo, headers=auth)
     assert (r.status_code, r.content, r.headers["content-type"]) == (200, JPEG, "image/jpeg")
-    assert "/accounts/acc/ai/run/" in sent["url"] and (image_service._STUDIO / "full.jpg").read_bytes() in sent["body"] and b"input_image_1" in sent["body"]
+    assert "/accounts/acc/ai/run/" in sent["url"] and (image_service._STUDIO / "standard-full.jpg").read_bytes() in sent["body"] and b"input_image_1" in sent["body"]
     assert b"top (the one in the second reference image): white shirt\n" in sent["body"] and b"shoes: black boots\r\n" in sent["body"]
     together = {"slots": json.dumps([{**slot, "photo": 0} for slot in json.loads(LOOK["slots"])])}
     assert client.post("/outfits/image", data=together, files=photo, headers=auth).status_code == 200
@@ -434,6 +450,101 @@ def test_repeated_wrong_passwords_are_blocked(client):
     for _ in range(10):
         assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401
     assert client.post("/auth/login", json=creds).status_code == 429
+
+
+def test_wrong_passwords_are_counted_in_redis_without_the_email(client, redis):
+    creds, _ = _account(client)
+    wrong = {**creds, "password": "wrong"}
+    assert client.post("/auth/login", json=wrong).status_code == 401
+    assert [n for n, _ in redis.values()] == [1] and creds["email"] not in str(redis)
+    assert client.post("/auth/login", json=creds).status_code == 200 and not redis
+    for _ in range(10):
+        client.post("/auth/login", json=wrong)
+    assert client.post("/auth/login", json=creds).status_code == 429
+    cache._counts.clear()
+    redis["down"] = True
+    assert client.post("/auth/login", json=creds).status_code == 200
+
+
+def test_a_picture_turn_holds_for_every_copy_of_the_server(client, auth, redis, monkeypatch):
+    monkeypatch.setattr(outfits, "generate_picture", lambda *a: JPEG)
+    monkeypatch.setattr(outfits, "MAX_WAIT", 0)
+    assert _picture(client, auth).status_code == 200 and not redis  # given back
+    turn = f"drawing:{client.get('/users/me', headers=auth).json()['id']}"
+    redis[turn] = ("other server", 120)
+    assert _picture(client, auth).status_code == 409
+    assert redis == {turn: ("other server", 120)} and not outfits._drawing
+    redis["down"] = True
+    assert _picture(client, auth).status_code == 200
+
+
+def test_a_newer_kind_of_hash_keeps_every_device_signed_in(client, monkeypatch):
+    def stored(me):
+        email = client.get("/users/me", headers=me).json()["email"]
+        with engine.connect() as conn:
+            return conn.execute(text("SELECT hashed_password FROM users WHERE email = :e"), {"e": email}).scalar()
+
+    def login(creds):
+        reply = client.post("/auth/login", json=creds)
+        assert reply.status_code == 200
+        return {"Authorization": "Bearer " + reply.json()["access_token"]}
+
+    creds, phone = _account(client)
+    assert stored(phone).startswith("$2b$")
+    old = security._pwd_ctx
+    with monkeypatch.context() as patch:
+        patch.setattr(security, "_pwd_ctx", old.copy(schemes=["argon2", "bcrypt"]))
+        tablet = login(creds)
+        assert stored(phone) == stored(tablet) and stored(tablet).startswith("$argon2id$v=19$m=19456,t=2,p=1$")
+        assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401
+    laptop = login(creds)  # the version before reads it too, should an update be taken back
+    assert all(client.get("/users/me", headers=device).status_code == 200 for device in (phone, tablet, laptop))
+    change = {"current_password": creds["password"], "new_password": "battery-staple"}
+    assert client.post("/auth/change-password", json=change, headers=laptop).status_code == 200
+    assert [client.get("/users/me", headers=device).status_code for device in (phone, tablet, laptop)] == [401] * 3
+
+
+def test_only_an_admin_sees_usage_and_gives_plus(client):
+    (creds, me), (_, boss) = _account(client), _account(client)
+    my_id = client.get("/users/me", headers=me).json()["id"]
+    client.put("/users/me", json={"role": "admin"}, headers=me)
+    assert client.get("/users/me", headers=me).json()["role"] == "user"
+    plus = f"/admin/users/{my_id}/plus"
+    for reply in (client.get("/admin/usage", headers=me), client.get("/admin/users", headers=me),
+                  client.post(plus, json={"days": 30}, headers=me)):
+        assert reply.status_code == 403
+    assert client.get("/admin/usage").status_code == 401
+
+    _sql(client, boss, "UPDATE users SET role = 'admin' WHERE id = :me")
+    _used(client, me, "picture", 0, 3)
+    usage = client.get("/admin/usage?days=2", headers=boss).json()
+    assert len(usage["days"]) == 2 and usage["days"][0]["used"].keys() == usage["limits"].keys()
+    assert usage["accounts"] >= 2
+    [found] = client.get("/admin/users", params={"q": creds["email"].upper()}, headers=boss).json()
+    assert (found["id"], found["plan"], found["pictures"]) == (my_id, "Free", 3)
+    assert client.get("/admin/users", params={"q": "%"}, headers=boss).json() == []
+
+    def give(days):
+        return client.post(plus, json={"days": days}, headers=boss)
+
+    give(30)
+    left = datetime.fromisoformat(give(30).json()["plus_until"]) - datetime.now(timezone.utc).replace(tzinfo=None)
+    assert timedelta(days=59) < left <= timedelta(days=60) and _my_plan(client, me)["plan"]["name"] == "Plus"
+    assert give(0).json()["plan"] == "Free" and give(-1).status_code == 422
+    assert client.post("/admin/users/999999/plus", json={"days": 1}, headers=boss).status_code == 404
+
+
+@pytest.mark.parametrize("url, thing", [("/planner/events", {"title": "Dinner", "event_date": "2027-01-0{}"}),
+                                        ("/stylenotes", {"title": "Note {}", "body": "text"})])
+def test_planner_and_notes_come_in_pages(client, url, thing):
+    _, me = _account(client)
+    for n in (3, 1, 2):
+        assert client.post(url, json={k: v.format(n) for k, v in thing.items()}, headers=me).status_code == 201
+    everything = {x["id"] for x in client.get(url, headers=me).json()}
+    first = client.get(url, params={"limit": 2}, headers=me).json()
+    rest = client.get(url, params={"limit": 2, "after": first[-1]["id"]}, headers=me).json()
+    assert (len(first), len(rest)) == (2, 1) and {x["id"] for x in first + rest} == everything
+    assert client.get(url, params={"limit": 501}, headers=me).status_code == 422
 
 
 def test_picture_failure_reason_is_logged_without_the_token(monkeypatch, caplog):
@@ -854,12 +965,12 @@ def test_pictures_wait_for_a_free_place(client, monkeypatch):
 
 def test_an_older_database_gets_the_new_column_once(client):
     with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE users DROP COLUMN email_verified"))
-        conn.execute(text("ALTER TABLE users DROP COLUMN plus_until"))
+        for column in ("email_verified", "plus_until", "session_key", "role"):
+            conn.execute(text(f"ALTER TABLE users DROP COLUMN {column}"))
         conn.execute(text("DELETE FROM database_updates"))
     create_and_update(engine)
     create_and_update(engine)
-    assert {"email_verified", "plus_until"} <= {c["name"] for c in inspect(engine).get_columns("users")}
+    assert {"email_verified", "plus_until", "session_key", "role"} <= {c["name"] for c in inspect(engine).get_columns("users")}
 
 
 def _groq_says(monkeypatch, content):
@@ -887,6 +998,19 @@ def redis(monkeypatch):
             raise httpx.ConnectTimeout("too slow")
         if json[0] == "GET":
             result = held.get(json[1], (None,))[0]
+        elif json[0] == "DEL":
+            result = int(held.pop(json[1], None) is not None)
+        elif json[0] == "EVAL":
+            _, script, _, name, *args = json
+            kept = held.get(name, (0,))[0]
+            if script == cache._COUNT:
+                held[name], result = (kept + 1, args[0]), kept + 1
+            elif script == cache._CLAIM:
+                result = int(name not in held)
+                held.setdefault(name, tuple(args))
+            else:
+                assert script == cache._RELEASE
+                result = int(kept == args[0] and held.pop(name) is not None)
         else:
             held[json[1]], result = (json[2], json[4]), "OK"
         return httpx.Response(200, json={"result": result}, request=httpx.Request("POST", url))

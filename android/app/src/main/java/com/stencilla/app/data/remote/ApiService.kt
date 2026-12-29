@@ -44,6 +44,16 @@ interface ApiService {
     @PUT("users/me")
     suspend fun updateProfile(@Body request: ProfileDto): ProfileDto
 
+    // ─── Team ────────────────────────────────────────────────────────────────
+    @GET("admin/usage")
+    suspend fun adminUsage(): AdminUsageDto
+
+    @GET("admin/users")
+    suspend fun adminUsers(@Query("q") email: String): List<AdminUserDto>
+
+    @POST("admin/users/{id}/plus")
+    suspend fun givePlus(@Path("id") id: Int, @Body request: GivePlusDto): AdminUserDto
+
     // ─── Wardrobe ────────────────────────────────────────────────────────────
     @Multipart
     @POST("wardrobe/pieces")
@@ -76,7 +86,7 @@ interface ApiService {
     /** [slots] is a JSON list of [PictureSlotDto]; the photos show the first pieces in that list. */
     @Multipart
     @POST("outfits/image")
-    suspend fun createOutfitPicture(@Part("slots") slots: RequestBody, @Part("figure") figure: RequestBody, @Part images: List<MultipartBody.Part>): ResponseBody
+    suspend fun createOutfitPicture(@Part("slots") slots: RequestBody, @Part images: List<MultipartBody.Part>): ResponseBody
 
     @Multipart
     @POST("verifier/analyze")
@@ -88,7 +98,7 @@ interface ApiService {
 
     // ─── Style Notes ─────────────────────────────────────────────────────────
     @GET("stylenotes")
-    suspend fun listStyleNotes(): List<StyleNoteDto>
+    suspend fun listStyleNotes(@Query("limit") limit: Int, @Query("after") after: Int): List<StyleNoteDto>
 
     @POST("stylenotes")
     suspend fun createStyleNote(@Body request: StyleNoteCreateDto): StyleNoteDto
@@ -101,10 +111,7 @@ interface ApiService {
 
     // ─── Planner ─────────────────────────────────────────────────────────────
     @GET("planner/events")
-    suspend fun listEvents(
-        @Query("from_date") fromDate: String? = null,
-        @Query("to_date") toDate: String? = null,
-    ): List<PlannerEventDto>
+    suspend fun listEvents(@Query("limit") limit: Int, @Query("after") after: Int): List<PlannerEventDto>
 
     @POST("planner/events")
     suspend fun createEvent(@Body request: PlannerEventCreateDto): PlannerEventDto

@@ -11,6 +11,7 @@ import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.ml.OnDeviceLabeler
 import com.stencilla.app.ml.PieceCutter
 import com.stencilla.app.util.ImageFileUtil
+import com.stencilla.app.util.ImageFileUtil.BOX
 import com.stencilla.app.util.ImageFileUtil.CUT
 import com.stencilla.app.util.ImageFileUtil.WORN
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,16 @@ internal fun noRoom(plan: String, most: Int?, have: Int, adding: Int): String? =
     else -> "The $plan plan holds $most pieces and you have $have. Choose only ${most - have} of these."
 }
 
+/** The pieces of one photo. [watchLeftOut]: a watch in it is too small to be shown well, so it needs a photo of its own. */
+data class PhotoPieces(val pieces: List<ClothingItemEntity>, val watchLeftOut: Boolean)
+
+/** [found] without a watch that is only a small part of the photo: its dial and strap would be blurred. */
+internal fun withoutSmallWatches(found: List<ClothingTagResponse>): List<ClothingTagResponse> {
+    if (found.all { it.category == "watch" }) return found
+    fun isLarge(box: List<Int>?) = box != null && maxOf(box[2] - box[0], box[3] - box[1]) >= 350
+    return found.filterIndexed { i, piece -> piece.category != "watch" || i == 0 && isLarge(piece.box) }
+}
+
 @Singleton
 class WardrobeRepository @Inject constructor(
     private val api: ApiService,
@@ -51,7 +62,7 @@ class WardrobeRepository @Inject constructor(
      * The clothes in a photo, each with a picture of its own and the details the AI saw. Nothing is in the closet
      * until [save]. When the AI cannot help, there is still one piece if the user said what it is ([category]).
      */
-    suspend fun findPieces(context: Context, imageUri: Uri, category: String? = null): List<ClothingItemEntity> = withContext(Dispatchers.IO) {
+    suspend fun findPieces(context: Context, imageUri: Uri, category: String? = null): PhotoPieces = withContext(Dispatchers.IO) {
         val source = ImageFileUtil.copyToCache(context, imageUri)
         val pictures = mutableListOf<File>()
         try {
@@ -63,22 +74,29 @@ class WardrobeRepository @Inject constructor(
                 if (error is CancellationException || category == null) throw error
                 emptyList()
             }
-            val pieces = if (category == null) found else listOf(
+            val pieces = if (category == null) withoutSmallWatches(found) else listOf(
                 found.find { it.category == category } ?: (found.firstOrNull() ?: ClothingTagResponse()).let { it.copy(category = it.category ?: category) }
             )
-            pieces.map { tags ->
+            var canCut = true   // not while the phone is still fetching the model
+            val items = pieces.map { tags ->
                 val picture = File(source.parentFile, "${UUID.randomUUID()}.jpg").also(pictures::add)
-                picture.writeBytes(tags.box?.takeIf { found.size > 1 }?.let { ImageFileUtil.crop(context, source, it, ImageFileUtil.STORED_SIZE, ImageFileUtil.PIECE_MARGIN) } ?: photo)
+                val part = tags.box?.takeIf { found.size > 1 }?.let { ImageFileUtil.crop(context, source, it, ImageFileUtil.STORED_SIZE, ImageFileUtil.PIECE_MARGIN) }
+                picture.writeBytes(part ?: photo)
+                // Cut out now, while its place is known and so that the user sees the picture before saving it.
+                val box = tags.box?.let { if (part == null) it else ImageFileUtil.boxInCrop(it, ImageFileUtil.PIECE_MARGIN) }
+                if (box != null) File(picture.path + BOX).writeText(box.joinToString(","))
+                canCut = canCut && writeCut(picture, tags.category == "shoes")
                 ClothingItemEntity(
                     id = UUID.randomUUID().toString(),
-                    localImagePath = picture.path,
+                    localImagePath = shownPhoto(picture).path,
                     onDeviceLabel = onDeviceLabeler.labelImage(context, Uri.fromFile(picture)),
                     condition = "good",
                     aiTagged = true, // means "has tags": outfits only use items with this set
                 ).withTags(tags).copy(needsClarification = found.isNotEmpty())
             }
+            PhotoPieces(items, watchLeftOut = category == null && pieces.size < found.size)
         } catch (error: Exception) {
-            pictures.forEach { it.delete() }
+            pictures.forEach(::deleteFiles)
             throw error
         } finally {
             source.delete()
@@ -98,23 +116,39 @@ class WardrobeRepository @Inject constructor(
     suspend fun save(context: Context, pieces: List<ClothingItemEntity>) = withContext(Dispatchers.IO + NonCancellable) {
         val folder = ImageFileUtil.wardrobeDir(context)
         pieces.forEach { piece ->
-            val picture = File(piece.localImagePath)
-            val kept = picture.copyTo(File(folder, picture.name), overwrite = true)
-            dao.insert(piece.copy(localImagePath = kept.path))
-            picture.delete()
+            val picture = File(ImageFileUtil.originalPath(piece.localImagePath))
+            val kept = File(folder, picture.name)
+            copyFiles(picture, kept)
+            dao.insert(piece.copy(localImagePath = shownPhoto(kept).path))
+            deleteFiles(picture)
         }
     }
 
     /** Gives [item], whose photo is gone, the picture of [piece] from [findPieces]. Tags, outfits and history stay. */
     suspend fun refill(item: ClothingItemEntity, piece: ClothingItemEntity) = withContext(Dispatchers.IO + NonCancellable) {
-        val picture = File(piece.localImagePath)
-        val photo = picture.copyTo(File(ImageFileUtil.originalPath(item.localImagePath)), overwrite = true)
-        val shown = item.localImagePath.takeIf { File(it).exists() } ?: photo.path   // its mannequin picture may still be there
+        val picture = File(ImageFileUtil.originalPath(piece.localImagePath))
+        val photo = File(ImageFileUtil.originalPath(item.localImagePath))
+        copyFiles(picture, photo)
+        val shown = item.localImagePath.takeIf { it.endsWith(WORN) && File(it).exists() } ?: shownPhoto(photo).path
         dao.update(item.copy(localImagePath = shown, aiImageDescription = piece.aiImageDescription ?: item.aiImageDescription))
-        picture.delete()
+        deleteFiles(picture)
     }
 
-    fun discard(pieces: List<ClothingItemEntity>) = pieces.forEach { File(it.localImagePath).delete() }
+    fun discard(pieces: List<ClothingItemEntity>) = pieces.forEach { deleteFiles(File(ImageFileUtil.originalPath(it.localImagePath))) }
+
+    /** The cut-out of a photo, or the photo itself when there is none. */
+    private fun shownPhoto(photo: File) = File(photo.path + CUT).takeIf { it.length() > 0 } ?: photo
+
+    /** A photo with what belongs to it. What [to] had before does not fit the new photo and goes. */
+    private fun copyFiles(from: File, to: File) {
+        from.copyTo(to, overwrite = true)
+        for (extra in listOf(CUT, BOX)) {
+            val file = File(from.path + extra)
+            if (file.exists()) file.copyTo(File(to.path + extra), overwrite = true) else File(to.path + extra).delete()
+        }
+    }
+
+    private fun deleteFiles(photo: File) = listOf("", CUT, BOX, WORN).forEach { File(photo.path + it).delete() }
 
     /** The piece in the closet that [piece] seems to be, if any. */
     suspend fun twinOf(piece: ClothingItemEntity): ClothingItemEntity? = dao.getAll().find { looksLikeSame(piece, it) }
@@ -148,8 +182,18 @@ class WardrobeRepository @Inject constructor(
         val photo = File(ImageFileUtil.originalPath(item.localImagePath))
         val cut = File(photo.path + CUT)
         if (cut.exists() || !photo.exists()) return true
+        if (!writeCut(photo, item.category == "shoes")) return false
+        // The mannequin picture may already be there: it stays.
+        withContext(NonCancellable) { if (cut.length() > 0 && dao.getById(item.id)?.localImagePath == photo.path) dao.setPhoto(item.id, cut.path) }
+        return true
+    }
+
+    /** Cuts the piece out of [photo] into a file beside it, empty when it is better shown as photographed. False when it should be tried again later. */
+    private suspend fun writeCut(photo: File, shoes: Boolean): Boolean {
+        val cut = File(photo.path + CUT)
+        val place = File(photo.path + BOX)
         val piece = try {
-            cutter.cut(photo)
+            cutter.cut(photo, place.takeIf { it.exists() }?.readText()?.split(",")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 4 }, shoes)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             Log.w("Wardrobe", "Could not cut out a photo yet", error)
@@ -157,14 +201,14 @@ class WardrobeRepository @Inject constructor(
         }
         withContext(NonCancellable) {
             if (piece == null) {
-                cut.createNewFile()   // empty: looked at, nothing to cut
+                cut.createNewFile()
             } else {
                 val partial = File(cut.path + ".part")
                 @Suppress("DEPRECATION")   // its replacement needs Android 11
                 partial.outputStream().use { piece.compress(Bitmap.CompressFormat.WEBP, 90, it) }
-                // The mannequin picture may already be there: it stays.
-                if (partial.renameTo(cut) && dao.getById(item.id)?.localImagePath == photo.path) dao.setPhoto(item.id, cut.path)
+                partial.renameTo(cut)
             }
+            place.delete()
         }
         return true
     }
@@ -179,10 +223,10 @@ class WardrobeRepository @Inject constructor(
     suspend fun setPhoto(id: String, photo: File) = dao.setPhoto(id, photo.path)
 
     suspend fun deleteItem(item: ClothingItemEntity) {
-        val photo = ImageFileUtil.originalPath((dao.getById(item.id) ?: item).localImagePath)
+        val photo = File(ImageFileUtil.originalPath((dao.getById(item.id) ?: item).localImagePath))
         dao.delete(item)
         photos.deleteCopies(setOf("item-${item.id}", "worn-${item.id}"))
-        listOf(photo, photo + CUT, photo + WORN).forEach { File(it).delete() }
+        deleteFiles(photo)
     }
 
     private companion object {

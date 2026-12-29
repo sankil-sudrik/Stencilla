@@ -30,7 +30,7 @@ import com.stencilla.app.ui.designsystem.components.SectionHeader
 import com.stencilla.app.ui.designsystem.components.StripAction
 import com.stencilla.app.ui.theme.StencillaIcons
 
-private val FILTERS = listOf("All", "Tops", "Bottoms", "Dresses", "Outers", "Shoes", "Bags", "Accessories")
+private val FILTERS = listOf("All", "Tops", "Bottoms", "Dresses", "Outers", "Shoes", "Watches", "Bags", "Accessories")
 
 private class ShelfOf(val name: String, val height: Dp, val items: List<ClothingItemEntity>)
 
@@ -38,11 +38,15 @@ private fun shelves(items: List<ClothingItemEntity>): List<ShelfOf> {
     val upper = items.filter { it.category in setOf("outerwear", "top") }.sortedBy { it.category }
     val dresses = items.filter { it.category == "dress" }
     val bottoms = items.filter { it.category == "bottom" }
+    val shoes = items.filter { it.category == "shoes" }
+    val watches = items.filter { it.category == "watch" }
     return listOf(
         ShelfOf("Outers and tops", 168.dp, upper),
         ShelfOf("Dresses", 176.dp, dresses),
         ShelfOf("Bottoms", 176.dp, bottoms),
-        ShelfOf("Shoes and extras", 110.dp, items - (upper + dresses + bottoms).toSet()),
+        ShelfOf("Shoes", 110.dp, shoes),
+        ShelfOf("Watches", 110.dp, watches),
+        ShelfOf("Bags and accessories", 110.dp, items - (upper + dresses + bottoms + shoes + watches).toSet()),
     ).filter { it.items.isNotEmpty() }
 }
 

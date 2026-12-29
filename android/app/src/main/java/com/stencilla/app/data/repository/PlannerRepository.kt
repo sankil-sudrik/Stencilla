@@ -44,7 +44,7 @@ class PlannerRepository @Inject constructor(
     /** Fetches all events from the server and sends it those saved offline. */
     suspend fun sync() = syncLock.withLock {
         try {
-            val remote = api.listEvents()
+            val remote = allPages({ it.id }, api::listEvents)
             val events = dao.getAll()
             val unknown = remote.filter { dto -> events.none { it.serverId == dto.id } }.toMutableList()
             events.filter { it.serverId == null }.forEach { local ->

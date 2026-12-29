@@ -21,17 +21,6 @@ internal fun AppearanceSection(viewModel: SettingsViewModel = hiltViewModel()) {
         Chips("Theme", listOf(ChipOption("system", "Same as the phone"), ChipOption("light", "Light"), ChipOption("dark", "Dark")), theme, viewModel::setTheme)
         Note("Dark uses pure black, which saves battery on OLED screens.")
     }
-    FormCard {
-        FigureChips(viewModel)
-        Note("Used for every new picture. To change a piece you already have, open it and tap \"Draw again\".")
-    }
-}
-
-/** Who wears the clothes in every new picture. */
-@Composable
-internal fun FigureChips(viewModel: SettingsViewModel = hiltViewModel()) {
-    val figure by viewModel.figure.collectAsState()
-    Chips("Show clothes on", listOf(ChipOption("mannequin", "Mannequin"), ChipOption("male", "Male model"), ChipOption("female", "Female model")), figure, viewModel::setFigure)
 }
 
 @Composable

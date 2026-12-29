@@ -15,6 +15,8 @@ from app.db.session import Base
 UPDATES = {
     1: "ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE",
     2: "ALTER TABLE users ADD COLUMN plus_until TIMESTAMP",
+    3: "ALTER TABLE users ADD COLUMN session_key VARCHAR(16)",
+    4: "ALTER TABLE users ADD COLUMN role VARCHAR(10) NOT NULL DEFAULT 'user'",
 }
 COPY = "before_update"  # a schema of its own: the database's public API does not show it
 KEEP_COPY = timedelta(days=7)

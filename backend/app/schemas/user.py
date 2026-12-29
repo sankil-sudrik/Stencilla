@@ -95,6 +95,7 @@ class ProfileUpdate(BaseModel):
 class ProfileResponse(ProfileUpdate):
     id: int
     email: EmailStr
+    role: str = "user"  # user or admin
     email_verified: bool | None = None  # None: cannot be confirmed because the server sends no emails
     model_config = {"from_attributes": True}
 

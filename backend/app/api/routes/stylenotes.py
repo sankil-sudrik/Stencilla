@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.db.session import get_db
@@ -16,9 +16,18 @@ def _fmt(dt: datetime.datetime) -> str:
 
 
 @router.get("", response_model=list[StyleNoteResponse])
-def list_notes(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    notes = db.query(StyleNote).filter(StyleNote.user_id == current_user.id).order_by(
-        StyleNote.updated_at.desc()).all()
+def list_notes(
+    limit: int | None = Query(default=None, ge=1, le=500),
+    after: int = 0,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """One page of `limit` notes, starting behind the id `after`. Apps up to 1.8 send neither and get everything."""
+    notes = db.query(StyleNote).filter(StyleNote.user_id == current_user.id)
+    if limit:
+        notes = notes.filter(StyleNote.id > after).order_by(StyleNote.id).limit(limit)
+    else:
+        notes = notes.order_by(StyleNote.updated_at.desc())
     return [StyleNoteResponse(id=n.id, title=n.title, body=n.body, tags=n.tags,
                                created_at=_fmt(n.created_at), updated_at=_fmt(n.updated_at)) for n in notes]
 

@@ -17,7 +17,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -45,7 +44,6 @@ class MannequinRepository @Inject constructor(
     private val api: ApiService,
     private val dao: ClothingItemDao,
     private val photos: PhotoFolder,
-    private val settings: SettingsRepository,
 ) {
     /** [usedUp]: no free pictures left for now. [failures]: how often a piece did not work since the app was opened. [redraws] tells the item page that a picture was removed. */
     data class State(val usedUp: Boolean = false, val failures: Map<String, Int> = emptyMap(), val redraws: Int = 0)
@@ -121,21 +119,21 @@ class MannequinRepository @Inject constructor(
         val slot = PictureSlotDto(item.category?.take(20)?.ifBlank { null } ?: "accessory", item.pictureText(hasPhoto = true, limit = MAX_TEXT), 0)
         val bytes = pictureTurn.withLock { api.createOutfitPicture(
             Json.encodeToString(listOf(slot)).toRequestBody("text/plain".toMediaType()),
-            settings.figureFlow.first().toRequestBody("text/plain".toMediaType()), images,
+            images,
         ).use { it.bytes() } }
         if (item.id in outdated) return   // read again meanwhile: this shows the wrong design
 
         val worn = File(ImageFileUtil.originalPath(item.localImagePath) + WORN)
         val partial = File(worn.path + ".part")
-        partial.writeBytes(bytes)
+        partial.writeBytes(ImageFileUtil.smaller(bytes))
         check(partial.renameTo(worn)) { "Could not save the picture." }
         if (dao.getById(item.id) == null) worn.delete() else dao.setPhoto(item.id, worn.path)
     }
 
-    /** Where the fabric shows best, in thousandths of the picture. */
+    /** Where the details show best, in thousandths of the picture: the collar of a top, one leg of trousers. */
     private fun closeUp(category: String?) = when (category) {
         "bottom" -> listOf(120, 200, 500, 550)   // one leg, not the gap between them
-        else -> listOf(275, 220, 725, 620)
+        else -> listOf(200, 0, 800, 500)
     }
 
     suspend fun drawAgain(item: ClothingItemEntity) {

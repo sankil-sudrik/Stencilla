@@ -24,7 +24,7 @@ class StyleNotesRepository @Inject constructor(
     /** Merges the server's notes into the local DB and sends it those saved offline. */
     suspend fun sync() = syncLock.withLock {
         try {
-            val remote = api.listStyleNotes()
+            val remote = allPages({ it.id }, api::listStyleNotes)
             val notes = dao.getAll()
             val unknown = remote.filter { dto -> notes.none { it.serverId == dto.id } }.toMutableList()
             notes.filter { it.serverId == null }.forEach { local ->

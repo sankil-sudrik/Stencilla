@@ -9,6 +9,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
+import com.stencilla.app.util.ImageFileUtil
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -23,15 +24,21 @@ class PieceCutter @Inject constructor(@ApplicationContext private val context: C
         SubjectSegmentation.getClient(SubjectSegmenterOptions.Builder().enableMultipleSubjects(subjects).build())
     }
 
-    /** The piece on a transparent background, with parts the model missed patched from the photo, or null when no clear piece stands out. Throws while the model is still being fetched. */
-    suspend fun cut(photo: File): Bitmap? {
-        val request = ImageRequest.Builder(context).data(photo).size(1024).allowHardware(false).build()
+    /**
+     * The piece on a transparent background, with parts the model missed patched from the photo, or null when no clear
+     * piece stands out. The pixels stay those of the photo. With its place, a [box] in thousandths of the photo, nothing
+     * beside the piece is kept ([shoes] get more room), and null also means that too much of the piece would be lost. Throws while the model is
+     * still being fetched.
+     */
+    suspend fun cut(photo: File, box: List<Int>? = null, shoes: Boolean = false): Bitmap? {
+        val request = ImageRequest.Builder(context).data(photo).size(ImageFileUtil.STORED_SIZE).allowHardware(false).build()
         val bitmap = context.imageLoader.execute(request).drawable?.toBitmap() ?: return null
         val width = bitmap.width
         val height = bitmap.height
         val subjects = Tasks.await(segmenter.process(InputImage.fromBitmap(bitmap, 0)), 60, TimeUnit.SECONDS).subjects.filter { it.bitmap != null }
         val pixels = IntArray(width * height)
-        for (subject in subjects.filterNot { isNeighbour(Box(it.startX, it.startY, it.width, it.height), width, height) }.ifEmpty { subjects }) {
+        val own = if (box != null) subjects else subjects.filterNot { isNeighbour(Box(it.startX, it.startY, it.width, it.height), width, height) }.ifEmpty { subjects }
+        for (subject in own) {
             val part = IntArray(subject.width * subject.height)
             subject.bitmap!!.getPixels(part, 0, subject.width, 0, 0, subject.width, subject.height)
             part.forEachIndexed { i, pixel ->
@@ -39,16 +46,31 @@ class PieceCutter @Inject constructor(@ApplicationContext private val context: C
                 if (pixel ushr 24 > pixels[at] ushr 24) pixels[at] = pixel
             }
         }
+        if (box != null) keepOnly(ImageFileUtil.pieceEdges(box, width, height, shoes), pixels, width)
         val piece = BooleanArray(pixels.size) { pixels[it] ushr 24 > SEEN }
         val photoPixels = IntArray(pixels.size).also { bitmap.getPixels(it, 0, width, 0, 0, width, height) }
         patched(piece, width).forEachIndexed { i, inside -> if (inside && !piece[i]) pixels[i] = photoPixels[i] }
-        val box = pieceBounds(pixels, width) ?: return null
-        return Bitmap.createBitmap(pixels, box.top * width + box.left, width, box.width, box.height, Bitmap.Config.ARGB_8888)
+        val bounds = pieceBounds(pixels, width) ?: return null
+        if (box != null && !isWhole(pixels, width, ImageFileUtil.cropEdges(box, width, height, 0), bounds)) return null
+        return Bitmap.createBitmap(pixels, bounds.top * width + bounds.left, width, bounds.width, bounds.height, Bitmap.Config.ARGB_8888)
     }
 }
 
 /** Pixels less opaque than this do not count as part of the piece. */
 private const val SEEN = 40
+
+/** Clears everything outside [edges] (left, top, right, bottom). */
+internal fun keepOnly(edges: List<Int>, pixels: IntArray, width: Int) {
+    val (left, top, right, bottom) = edges
+    for (i in pixels.indices) if (i % width !in left until right || i / width !in top until bottom) pixels[i] = 0
+}
+
+/** Whether what was cut out can be the whole piece at [edges]: nearly as wide and as high, and not just a few scraps of it. */
+internal fun isWhole(pixels: IntArray, width: Int, edges: List<Int>, bounds: Box): Boolean {
+    val (left, top, right, bottom) = edges
+    val filled = pixels.count { it ushr 24 > SEEN }
+    return bounds.width >= (right - left) * 0.8f && bounds.height >= (bottom - top) * 0.8f && filled >= (right - left) * (bottom - top) / 4
+}
 
 /** Another piece that reaches into the picture from the side: it touches the edge and its middle is far out. */
 internal fun isNeighbour(subject: Box, width: Int, height: Int): Boolean {

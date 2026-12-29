@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 data class ProfileDto(
     val email: String? = null, // read-only: the server ignores it on save
     @SerialName("email_verified") val emailVerified: Boolean? = null, // read-only too; null: cannot be confirmed
+    val role: String = "user", // read-only too; "admin" opens the team's page
     @SerialName("full_name") val fullName: String? = null,
     val age: Int? = null,
     val gender: String? = null,

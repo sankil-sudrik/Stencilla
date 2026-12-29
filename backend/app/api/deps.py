@@ -18,6 +18,12 @@ def get_current_user(
     except Exception:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
     user = db.query(User).filter(User.email == email).first()
-    if not user or not token_matches_password(payload, user.hashed_password):
+    if not user or not token_matches_password(payload, user):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Please sign in again")
+    return user
+
+
+def get_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only for the Stencilla team")
     return user

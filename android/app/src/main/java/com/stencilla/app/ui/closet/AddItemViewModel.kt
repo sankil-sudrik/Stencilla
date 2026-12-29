@@ -35,6 +35,8 @@ data class AddItemUiState(
     val category: String? = null,
     /** Waiting for the user's choice; empty when there is nothing to ask. */
     val found: List<FoundPiece> = emptyList(),
+    /** A watch was in the photo too, but it needs one of its own. */
+    val watchLeftOut: Boolean = false,
     val savedItemId: String? = null,
     val done: Boolean = false,
 )
@@ -72,12 +74,13 @@ class AddItemViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val item = photoFor?.let { wardrobeRepository.getItem(it) }
-                val found = wardrobeRepository.findPieces(context, uri, item?.category ?: current.category)
+                val photo = wardrobeRepository.findPieces(context, uri, item?.category ?: current.category)
+                val found = photo.pieces
                     .map { FoundPiece(it, item ?: wardrobeRepository.twinOf(it)) }
                     .sortedBy { it.twin != null }   // the new pieces first
-                _uiState.update { it.copy(isUploading = false, found = found) }
+                _uiState.update { it.copy(isUploading = false, found = found, watchLeftOut = photo.watchLeftOut) }
                 val only = found.singleOrNull()
-                if (only != null && (only.twin == null || item != null && item.category == only.item.category)) add()   // nothing to ask
+                if (only != null && !photo.watchLeftOut && (only.twin == null || item != null && item.category == only.item.category)) add()   // nothing to ask
             } catch (e: Exception) {
                 _uiState.update { it.copy(isUploading = false, errorMessage = ApiErrorParser.messageFor(e)) }
             }

@@ -140,5 +140,6 @@ private val FILTER_CATEGORIES = mapOf(
     "Outers" to setOf("outerwear"),
     "Shoes" to setOf("shoes"),
     "Bags" to setOf("bag"),
-    "Accessories" to setOf("watch", "jewelry", "belt", "eyewear", "headwear", "scarf", "accessory"),
+    "Watches" to setOf("watch"),
+    "Accessories" to setOf("jewelry", "belt", "eyewear", "headwear", "scarf", "accessory"),
 )

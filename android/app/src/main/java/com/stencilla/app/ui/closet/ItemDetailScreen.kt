@@ -103,7 +103,7 @@ private fun Picture(item: ClothingItemEntity, viewModel: ItemDetailViewModel, on
     val failed = (drawing.failures[item.id] ?: 0) >= MannequinRepository.MAX_FAILURES
     AsyncImage(
         model = File(path), contentDescription = item.title, contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxWidth().aspectRatio(if (path.endsWith(ImageFileUtil.WORN)) 3f / 4f else 1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
+        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().aspectRatio(if (path.endsWith(ImageFileUtil.WORN)) 3f / 4f else 1f).clip(SShapes.Sheet).background(SColors.PhotoBg)
             .padding(if (path.endsWith(ImageFileUtil.CUT)) 16.dp else 0.dp),
     )
     if (lost || item.goesOnMannequin && !drawn) Text(

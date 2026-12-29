@@ -24,7 +24,7 @@ class ClosetSearchTest {
     }
 
     @Test fun `filter and words together`() {
-        assertEquals(listOf("watch"), find("Accessories", "blue"))
+        assertEquals(listOf("watch"), find("Watches", "blue"))
         assertEquals(emptyList<String>(), find("Tops", "blue"))
     }
 

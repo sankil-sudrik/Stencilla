@@ -35,6 +35,7 @@ object ProfileSections {
     const val ACCOUNT = "account"
     const val PLAN = "plan"
     const val HELP = "help"
+    const val ADMIN = "admin"
 }
 
 @Composable
@@ -58,6 +59,7 @@ fun ProfileDetailScreen(
         ProfileSections.DATA -> "Data & storage"
         ProfileSections.ACCOUNT -> "Account"
         ProfileSections.PLAN -> "Plan"
+        ProfileSections.ADMIN -> "Stencilla team"
         else -> "Help & Support"
     }
     // The others have nothing to load or save, so they also work without a connection.
@@ -89,6 +91,7 @@ fun ProfileDetailScreen(
                 ProfileSections.DATA -> DataSection()
                 ProfileSections.ACCOUNT -> AccountSection(s.profile, { viewModel.edit { copy(emailVerified = true) } }, onLoggedOut)
                 ProfileSections.PLAN -> PlanSection()
+                ProfileSections.ADMIN -> AdminSection()
                 else -> HelpSection()
             }
             if (isForm) {

@@ -62,10 +62,10 @@ private fun Plans(mine: MyPlanDto) {
     mine.plans.forEach { PlanCard(it, comingLater = it.priceMonth > 0 && it.name != plan.name) }
 }
 
-private fun day(date: String, pattern: String) = LocalDate.parse(date.take(10)).format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
+internal fun day(date: String, pattern: String) = LocalDate.parse(date.take(10)).format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
 
 @Composable
-private fun Used(label: String, used: Int, most: Int?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun Used(label: String, used: Int, most: Int?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, fontSize = 13.sp, color = SColors.G2)
         Text(if (most == null) "$used" else "$used of $most", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = SColors.G1)

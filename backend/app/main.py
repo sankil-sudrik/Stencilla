@@ -8,7 +8,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.api.routes import (
-    auth, closet, outfits, users, verifier, wardrobe, stylenotes, planner,
+    admin, auth, closet, outfits, users, verifier, wardrobe, stylenotes, planner,
 )
 from app.core import telemetry
 from app.core.config import settings
@@ -142,3 +142,4 @@ app.include_router(outfits.router)
 app.include_router(verifier.router)
 app.include_router(stylenotes.router)
 app.include_router(planner.router)
+app.include_router(admin.router)

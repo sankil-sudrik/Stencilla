@@ -34,7 +34,6 @@ import com.stencilla.app.ui.designsystem.SColors
 import com.stencilla.app.ui.designsystem.SShapes
 import com.stencilla.app.ui.designsystem.components.InkButton
 import com.stencilla.app.ui.designsystem.components.RemoteImage
-import com.stencilla.app.ui.profile.FigureChips
 import com.stencilla.app.ui.theme.OnBrand
 import com.stencilla.app.util.ImageFileUtil
 import java.io.File
@@ -77,7 +76,8 @@ fun AddItemScreen(
                 Text(
                     "The AI notes every detail once: colours, pattern, fabric, collar, sleeves, buttons, stitching, wash, sole and heel. " +
                         "Clothes, shoes, watches, bags, jewelry and other accessories all work. Clothes are then drawn on the mannequin; the rest is shown as it is. " +
-                        "Several pieces in one photo, or a photo of you wearing them, are split up. Keep each piece fully in the picture.",
+                        "Several pieces in one photo, or a photo of you wearing them, are split up. Keep each piece fully in the picture. " +
+                        "Photograph a watch on its own and close up: its details are too small in a photo with other things.",
                     fontSize = 13.sp, color = SColors.G3,
                 )
                 MainButton("Take photo", onClick = { cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA) }) {
@@ -86,13 +86,17 @@ fun AddItemScreen(
                 SecondButton("Choose from gallery", onClick = {
                     galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) { Icon(Icons.Filled.PhotoLibrary, null, tint = SColors.G2, modifier = Modifier.size(18.dp)) }
-                FormCard { FigureChips() }
                 Text("Plain background, good light and the whole piece in view give the most exact picture.", fontSize = 12.sp, color = SColors.G3)
             } else if (state.found.isNotEmpty()) {
                 val picked = state.found.count { it.picked }
-                Text(if (state.found.size == 1) "Is it the same piece?" else "${state.found.size} pieces in this photo", fontSize = 18.sp, color = SColors.G1)
+                val sameOne = state.found.singleOrNull()?.twin != null
+                Text(if (sameOne) "Is it the same piece?" else if (state.found.size == 1) "1 piece in this photo" else "${state.found.size} pieces in this photo", fontSize = 18.sp, color = SColors.G1)
+                if (state.watchLeftOut) Text(
+                    "There is a watch in this photo too. It is left out: add it with a close-up photo of its own, so that the dial and strap stay exact.",
+                    fontSize = 13.sp, color = SColors.G2,
+                )
                 state.found.forEach { piece ->
-                    if (state.found.size == 1) SamePieceCard(piece) { viewModel.pick(piece.item.id, it) }
+                    if (sameOne) SamePieceCard(piece) { viewModel.pick(piece.item.id, it) }
                     else FoundPieceCard(piece) { viewModel.pick(piece.item.id, it) }
                 }
                 state.errorMessage?.let { Text(it, fontSize = 13.sp, color = SColors.Error) }

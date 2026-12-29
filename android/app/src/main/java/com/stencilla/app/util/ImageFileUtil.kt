@@ -2,6 +2,7 @@ package com.stencilla.app.util
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -23,8 +24,12 @@ object ImageFileUtil {
     /** Added to a photo's path for the piece cut out of it; an empty file means there is nothing to cut or the original is preferred. */
     const val CUT = ".cut.webp"
 
-    /** Added to a photo's path for the picture of the piece on the mannequin. */
+    /** Added to a photo's path for the picture of the piece on the mannequin. JPEG up to 1.8.0, now WebP: readers look at the
+     * content, and with one name for both the older pictures and copies keep working. */
     const val WORN = ".worn.jpg"
+
+    /** Added to a photo's path for the place of its piece, until that is cut out. */
+    const val BOX = ".box"
 
     /** Longest side of a stored clothing photo in pixels: enough to read fabric and prints, about 80 to 250 KB. */
     const val STORED_SIZE = 1280
@@ -65,6 +70,14 @@ object ImageFileUtil {
         return ByteArrayOutputStream().also { sheet.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
+    /** The same picture as WebP, or as it came when that is not smaller. */
+    fun smaller(picture: ByteArray): ByteArray {
+        val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size) ?: error("The picture could not be read.")
+        @Suppress("DEPRECATION")   // its replacement needs Android 11
+        val webp = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.WEBP, 85, it) }.toByteArray()
+        return if (webp.size in 1 until picture.size) webp else picture
+    }
+
     /** A part of a photo as a JPEG of at most [maxSize] pixels. [box] and [margin] as in [cropEdges]. Null when the file is not a readable picture. */
     suspend fun crop(context: Context, file: File, box: List<Int>, maxSize: Int, margin: Int = 5): ByteArray? {
         val photo = decode(context, file, CROP_SOURCE, CROP_SOURCE) ?: return null
@@ -89,6 +102,19 @@ object ImageFileUtil {
             (right + marginX).coerceAtMost(1000) * width / 1000,
             (bottom + marginY).coerceAtMost(1000) * height / 1000,
         )
+    }
+
+    /** As [cropEdges]. Shoes have only floor beside and below them, so a box that is too small there does not cost them their toes. */
+    fun pieceEdges(box: List<Int>, width: Int, height: Int, shoes: Boolean): List<Int> {
+        val near = cropEdges(box, width, height)
+        return if (shoes) cropEdges(box, width, height, PIECE_MARGIN).toMutableList().also { it[1] = near[1] } else near
+    }
+
+    /** Where a [box] is once its photo is cropped to it with a [margin], in thousandths of the crop. */
+    fun boxInCrop(box: List<Int>, margin: Int): List<Int> {
+        val (left, top, right, bottom) = cropEdges(box, 1000, 1000, margin)
+        fun inside(at: Int, from: Int, to: Int) = (at - from) * 1000 / (to - from).coerceAtLeast(1)
+        return listOf(inside(box[0], left, right), inside(box[1], top, bottom), inside(box[2], left, right), inside(box[3], top, bottom))
     }
 
     /** Coil turns the photo upright. */

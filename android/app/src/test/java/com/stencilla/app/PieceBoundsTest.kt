@@ -1,6 +1,8 @@
 package com.stencilla.app
 
 import com.stencilla.app.ml.Box
+import com.stencilla.app.ml.isWhole
+import com.stencilla.app.ml.keepOnly
 import com.stencilla.app.ml.isNeighbour
 import com.stencilla.app.ml.patched
 import com.stencilla.app.ml.pieceBounds
@@ -35,6 +37,17 @@ class PieceBoundsTest {
         assertFalse(at(135, 125) || at(10, 10) || at(19, 100) || at(180, 100))
         assertTrue(at(20, 100) && at(179, 179))
         assertTrue(patched(BooleanArray(100 * 100) { true }, 100).all { it })
+    }
+
+    @Test fun `with a known place only that is kept, and only when it is nearly all there`() {
+        val place = listOf(20, 60, 80, 90)
+        fun cut(xs: IntRange, ys: IntRange) = IntArray(100 * 100).also { for (y in ys) for (x in xs) it[y * 100 + x] = solid }
+        val shoesAndLegs = cut(20..79, 0..89)
+        keepOnly(place, shoesAndLegs, 100)
+        assertEquals(Box(20, 60, 60, 30), pieceBounds(shoesAndLegs, 100))
+        assertTrue(isWhole(shoesAndLegs, 100, place, Box(20, 60, 60, 30)))
+        val oneShoe = cut(20..45, 60..89)
+        assertFalse(isWhole(oneShoe, 100, place, pieceBounds(oneShoe, 100)!!))
     }
 
     @Test fun `only a piece reaching in from the side is a neighbour`() {

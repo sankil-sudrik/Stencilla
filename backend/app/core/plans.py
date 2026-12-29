@@ -42,7 +42,7 @@ def month_of(user: User) -> tuple[date, date]:
 
 def plan_of(user: User) -> Plan:
     """The limits that count for this person now."""
-    # shortcut: `users.plus_until` is set by hand in the database until there is a payment service.
+    # shortcut: an admin gives Plus in the app (api/routes/admin.py) until there is a payment service.
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     plan = PLUS if user.plus_until and user.plus_until > now else FREE
     if month_of(user)[0] > user.created_at.date():

@@ -1,10 +1,10 @@
-import time
-
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.config import settings
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token, hash_password, is_outdated, session_key, set_password, verify_password,
+)
 from app.db.session import get_db
 from app.models.closet import ClosetRecord
 from app.models.email_code import EmailCode
@@ -14,29 +14,35 @@ from app.models.user import User
 from app.schemas.user import (
     CodeOnly, EmailOnly, PasswordChange, PasswordConfirm, PasswordReset, TokenResponse, UserLogin, UserRegister,
 )
+from app.services import cache
 from app.services.email_service import EmailFailed, TooManyCodes, send_code, send_reset_code, use_code
 from app.services.usage import take_sign_up
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 MAX_FAILURES, FAILURE_WINDOW = 10, 15 * 60
-# shortcut: kept in this process's memory, move to the database when running more than one instance.
-_failures: dict[str, list[float]] = {}
+
+
+def _failures(email: str) -> str:
+    return cache.key("wrong-password", settings.JWT_SECRET, email.lower())
 
 
 def _check_password(email: str, password: str, user: User | None, error: HTTPException) -> None:
-    """Raise `error` for a wrong password, and 429 once an email has had too many of them."""
-    key, now = email.lower(), time.monotonic()
-    if len(_failures) > 5000:
-        for k in [k for k, times in _failures.items() if now - times[-1] >= FAILURE_WINDOW]:
-            del _failures[k]
-    recent = [t for t in _failures.get(key, []) if now - t < FAILURE_WINDOW]
-    if len(recent) >= MAX_FAILURES:
+    """Raise `error` for a wrong password, and 429 once an email has had too many of them. The attempt is counted before
+    the password is looked at, so many attempts at the same moment do not get past the limit."""
+    if cache.count(_failures(email), FAILURE_WINDOW) > MAX_FAILURES:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many attempts. Try again in 15 minutes.")
     if not user or not verify_password(password, user.hashed_password):
-        _failures[key] = recent + [now]
         raise error
-    _failures.pop(key, None)
+    cache.forget(_failures(email))
+
+
+def _update_hash(db: Session, user: User, password: str) -> None:
+    """Give the same password a newer kind of hash. Other devices stay signed in, and a password changed meanwhile stays."""
+    if is_outdated(user.hashed_password):
+        db.query(User).filter(User.id == user.id, User.hashed_password == user.hashed_password).update(
+            {"session_key": session_key(user), "hashed_password": hash_password(password)}, synchronize_session=False)
+        db.commit()
 
 
 @router.post("/register", response_model=TokenResponse)
@@ -48,7 +54,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
-    return TokenResponse(access_token=create_access_token(user.email, user.hashed_password))
+    return TokenResponse(access_token=create_access_token(user))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -56,7 +62,9 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
     _check_password(payload.email, payload.password, user,
                     HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"))
-    return TokenResponse(access_token=create_access_token(user.email, user.hashed_password))
+    token = create_access_token(user)
+    _update_hash(db, user, payload.password)
+    return TokenResponse(access_token=token)
 
 
 def _wrong_password() -> HTTPException:  # not 401: the session itself is still valid
@@ -66,9 +74,9 @@ def _wrong_password() -> HTTPException:  # not 401: the session itself is still 
 @router.post("/change-password", response_model=TokenResponse)
 def change_password(payload: PasswordChange, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     _check_password(user.email, payload.current_password, user, _wrong_password())
-    user.hashed_password = hash_password(payload.new_password)
+    set_password(user, payload.new_password)
     db.commit()
-    return TokenResponse(access_token=create_access_token(user.email, user.hashed_password))
+    return TokenResponse(access_token=create_access_token(user))
 
 
 def _needs_email() -> None:
@@ -91,11 +99,11 @@ def reset_password(payload: PasswordReset, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not use_code(db, user.id, "reset", payload.code):
         raise _wrong_code()
-    user.hashed_password = hash_password(payload.new_password)
+    set_password(user, payload.new_password)
     user.email_verified = True  # the code was read in that mailbox
     db.commit()
-    _failures.pop(user.email.lower(), None)
-    return TokenResponse(access_token=create_access_token(user.email, user.hashed_password))
+    cache.forget(_failures(user.email))
+    return TokenResponse(access_token=create_access_token(user))
 
 
 @router.post("/email/send-code", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(_needs_email)])

@@ -21,7 +21,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -92,7 +91,6 @@ class OutfitRepository @Inject constructor(
     private val outfitDao: OutfitDao,
     private val feedbackDao: OutfitFeedbackDao,
     private val clothingDao: ClothingItemDao,
-    private val settings: SettingsRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
@@ -144,7 +142,7 @@ class OutfitRepository @Inject constructor(
         val slots = shared.flatMapIndexed { n, group -> withPhoto.slice(group).map { slot(it, n) } } + withoutPhoto.map { slot(it, null) }
         val bytes = pictureTurn.withLock { api.createOutfitPicture(
             json.encodeToString(slots).toRequestBody("text/plain".toMediaType()),
-            settings.figureFlow.first().toRequestBody("text/plain".toMediaType()), photos,
+            photos,
         ).use { it.bytes() } }
 
         val file = ImageFileUtil.outfitPicture(context, outfitId).also { it.parentFile?.mkdirs() }

@@ -5,6 +5,7 @@ import com.stencilla.app.data.remote.dto.ClothingTagResponse
 import com.stencilla.app.data.repository.looksLikeSame
 import com.stencilla.app.data.repository.noRoom
 import com.stencilla.app.data.repository.withTags
+import com.stencilla.app.data.repository.withoutSmallWatches
 import com.stencilla.app.ui.closet.FoundPiece
 import com.stencilla.app.util.ImageFileUtil
 import org.junit.Assert.assertEquals
@@ -51,6 +52,22 @@ class FoundPiecesTest {
         assertEquals("top", worn.withTags(ClothingTagResponse()).category)
     }
 
+    @Test fun `a watch is only taken when the photo is about it`() {
+        fun piece(category: String, vararg box: Int) = ClothingTagResponse(category = category, box = box.toList())
+        val shirt = piece("top", 100, 100, 900, 700)
+        val small = piece("watch", 850, 500, 900, 560)
+        val closeUp = piece("watch", 200, 200, 800, 800)
+        assertEquals(listOf(shirt), withoutSmallWatches(listOf(shirt, small)))
+        assertEquals(listOf(shirt), withoutSmallWatches(listOf(small, shirt)))
+        assertEquals(listOf(closeUp, shirt), withoutSmallWatches(listOf(closeUp, shirt)))
+        assertEquals(listOf(small), withoutSmallWatches(listOf(small)))
+    }
+
+    @Test fun `the place of a piece is known in its crop too`() {
+        assertEquals(listOf(142, 142, 857, 857), ImageFileUtil.boxInCrop(listOf(400, 400, 600, 600), 20))
+        assertEquals(listOf(0, 142, 833, 857), ImageFileUtil.boxInCrop(listOf(0, 400, 200, 600), 20))   // at the edge of the photo
+    }
+
     @Test fun `a new photo goes into the piece that lost its own`() {
         val photo = File.createTempFile("piece", ".jpg").apply { deleteOnExit() }
         val kept = tee.copy(localImagePath = photo.path + ImageFileUtil.WORN)
@@ -64,6 +81,12 @@ class FoundPiecesTest {
     @Test fun `a piece is cut from the photo with a small margin`() {
         assertEquals(listOf(180, 50, 620, 1150), ImageFileUtil.cropEdges(listOf(200, 50, 600, 550), 1000, 2000))
         assertEquals(listOf(0, 0, 1000, 2000), ImageFileUtil.cropEdges(listOf(0, 0, 1000, 1000), 1000, 2000))
+    }
+
+    @Test fun `shoes get more room beside and below them, not above`() {
+        val box = listOf(300, 800, 700, 900)
+        assertEquals(listOf(280, 795, 720, 905), ImageFileUtil.pieceEdges(box, 1000, 1000, shoes = false))
+        assertEquals(listOf(220, 795, 780, 920), ImageFileUtil.pieceEdges(box, 1000, 1000, shoes = true))
     }
 
     @Test fun `every version of a picture leads back to its photo`() {
