@@ -25,7 +25,7 @@ android {
         minSdk         = 26        // Required for java.time APIs (no coreLibDesugaring needed)
         targetSdk      = 35
         versionCode    = 13
-        versionName    = "1.9.0" + if (beta) "-beta1" else ""
+        versionName    = "1.9.1" + if (beta) "-beta1" else ""
         buildConfigField("boolean", "BETA", "$beta")
     }
 

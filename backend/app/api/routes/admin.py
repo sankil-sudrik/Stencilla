@@ -1,4 +1,4 @@
-"""For the Stencilla team: how much is used, and giving Plus. Closed to everybody whose `users.role` is not "admin";
+"""For the Stencilla team: how much is used, giving Plus and stopping accounts. Closed to everybody whose `users.role` is not "admin";
 that is set by hand in the database, so nobody can make themselves one through the app."""
 import logging
 from datetime import datetime, timedelta, timezone
@@ -12,7 +12,7 @@ from app.core.plans import plan_of
 from app.db.session import get_db
 from app.models.usage import Usage
 from app.models.user import User
-from app.schemas.admin import AdminUsage, AdminUser, DayUsage, GivePlus
+from app.schemas.admin import AdminUsage, AdminUser, DayUsage, GivePlus, StopAccount
 from app.services.usage import EVERYBODY, used_since
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ def _now() -> datetime:
 
 def _to_response(db: Session, user: User) -> AdminUser:
     month = _now().date() - timedelta(days=30)
-    return AdminUser(id=user.id, email=user.email, plan=plan_of(user).name, plus_until=user.plus_until, joined=user.created_at,
+    return AdminUser(id=user.id, email=user.email, role=user.role, plan=plan_of(user).name, plus_until=user.plus_until, joined=user.created_at,
                      pictures=used_since(db, user.id, "picture", month), scans=used_since(db, user.id, "scan", month))
 
 
@@ -52,14 +52,31 @@ def users(q: str = Query("", max_length=255), _: User = Depends(get_admin), db: 
     return [_to_response(db, user) for user in found]
 
 
-@router.post("/users/{user_id}/plus", response_model=AdminUser)
-def give_plus(user_id: int, payload: GivePlus, admin: User = Depends(get_admin), db: Session = Depends(get_db)):
-    """Give so many more days of Plus, on top of what is left. 0 ends it now."""
+def _account(db: Session, user_id: int) -> User:
     user = db.query(User).filter(User.id == user_id).with_for_update().first()
     if not user:
         raise HTTPException(status_code=404, detail="Account not found")
+    return user
+
+
+@router.post("/users/{user_id}/plus", response_model=AdminUser)
+def give_plus(user_id: int, payload: GivePlus, admin: User = Depends(get_admin), db: Session = Depends(get_db)):
+    """Give so many more days of Plus, on top of what is left. 0 ends it now."""
+    user = _account(db, user_id)
     now = _now()
     user.plus_until = max(now, user.plus_until or now) + timedelta(days=payload.days) if payload.days else None
     db.commit()
     logger.info("Account %s gave account %s %s days of Plus", admin.id, user_id, payload.days)
+    return _to_response(db, user)
+
+
+@router.post("/users/{user_id}/stopped", response_model=AdminUser)
+def stop_account(user_id: int, payload: StopAccount, admin: User = Depends(get_admin), db: Session = Depends(get_db)):
+    """Shut somebody out, or let them in again. Nothing of theirs is deleted."""
+    user = _account(db, user_id)
+    if user.role == "admin":
+        raise HTTPException(status_code=409, detail="The account of a team member cannot be stopped")
+    user.role = "stopped" if payload.stopped else "user"
+    db.commit()
+    logger.info("Account %s set account %s to %s", admin.id, user_id, user.role)
     return _to_response(db, user)

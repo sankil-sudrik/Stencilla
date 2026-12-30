@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, refuse_stopped
 from app.core.config import settings
 from app.core.security import (
     create_access_token, hash_password, is_outdated, session_key, set_password, verify_password,
@@ -62,6 +62,7 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
     _check_password(payload.email, payload.password, user,
                     HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"))
+    refuse_stopped(user)
     token = create_access_token(user)
     _update_hash(db, user, payload.password)
     return TokenResponse(access_token=token)

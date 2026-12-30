@@ -54,6 +54,9 @@ interface ApiService {
     @POST("admin/users/{id}/plus")
     suspend fun givePlus(@Path("id") id: Int, @Body request: GivePlusDto): AdminUserDto
 
+    @POST("admin/users/{id}/stopped")
+    suspend fun stopAccount(@Path("id") id: Int, @Body request: StopAccountDto): AdminUserDto
+
     // ─── Wardrobe ────────────────────────────────────────────────────────────
     @Multipart
     @POST("wardrobe/pieces")

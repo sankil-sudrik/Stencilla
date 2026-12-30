@@ -23,6 +23,7 @@ import com.stencilla.app.data.remote.ApiService
 import com.stencilla.app.data.remote.dto.AdminUsageDto
 import com.stencilla.app.data.remote.dto.AdminUserDto
 import com.stencilla.app.data.remote.dto.GivePlusDto
+import com.stencilla.app.data.remote.dto.StopAccountDto
 import com.stencilla.app.ui.components.Field
 import com.stencilla.app.ui.components.FormCard
 import com.stencilla.app.ui.components.Heading
@@ -46,7 +47,7 @@ data class AdminUiState(
     val usage: AdminUsageDto? = null,
     val users: List<AdminUserDto> = emptyList(),
     val searching: Boolean = false,
-    val busyWith: Int? = null, // the account whose plan is being changed
+    val busyWith: Int? = null, // the account that is being changed
     val error: String? = null,
 )
 
@@ -69,11 +70,15 @@ class AdminViewModel @Inject constructor(private val api: ApiService) : ViewMode
     }
 
     /** 0 days ends Plus. */
-    fun givePlus(user: AdminUserDto, days: Int) {
+    fun givePlus(user: AdminUserDto, days: Int) = change(user) { api.givePlus(user.id, GivePlusDto(days)) }
+
+    fun stop(user: AdminUserDto, stopped: Boolean) = change(user) { api.stopAccount(user.id, StopAccountDto(stopped)) }
+
+    private fun change(user: AdminUserDto, request: suspend () -> AdminUserDto) {
         if (_state.value.busyWith != null) return
         _state.update { it.copy(busyWith = user.id) }
         attempt {
-            val changed = api.givePlus(user.id, GivePlusDto(days))
+            val changed = request()
             _state.update { state -> state.copy(busyWith = null, users = state.users.map { if (it.id == changed.id) changed else it }) }
             loadUsage()
         }
@@ -90,7 +95,7 @@ class AdminViewModel @Inject constructor(private val api: ApiService) : ViewMode
     }
 }
 
-/** Only for the Stencilla team: what everybody uses, and giving Plus. The server checks that again on every request. */
+/** Only for the Stencilla team: what everybody uses, giving Plus and stopping accounts. The server checks that again on every request. */
 @Composable
 internal fun AdminSection(viewModel: AdminViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
@@ -111,7 +116,7 @@ internal fun AdminSection(viewModel: AdminViewModel = hiltViewModel()) {
             if (state.users.isEmpty()) Note(if (state.searching) "Searching…" else "No account found.")
             else if (email.isBlank()) Note("The newest accounts")
         }
-        state.users.forEach { user -> UserCard(user, enabled = state.busyWith == null) { days -> viewModel.givePlus(user, days) } }
+        state.users.forEach { user -> UserCard(user, enabled = state.busyWith == null, { viewModel.givePlus(user, it) }, { viewModel.stop(user, it) }) }
     }
 }
 
@@ -129,25 +134,33 @@ private fun Usage(usage: AdminUsageDto) = FormCard {
 }
 
 @Composable
-private fun UserCard(user: AdminUserDto, enabled: Boolean, onGive: (days: Int) -> Unit) = FormCard {
+private fun UserCard(user: AdminUserDto, enabled: Boolean, onGive: (days: Int) -> Unit, onStop: (Boolean) -> Unit) = FormCard {
     var confirmEnd by remember { mutableStateOf(false) }
+    var confirmStop by remember { mutableStateOf(false) }
     val plusUntil = user.plusUntil?.takeIf { user.plan == PLUS }
+    val stopped = user.role == "stopped"
     Heading(user.email)
+    if (stopped) Text("Stopped: this person cannot use Stencilla.", fontSize = 13.sp, color = SColors.Error)
     Note(user.plan + (plusUntil?.let { " until ${day(it, "d MMMM yyyy")}" } ?: "") + ". Joined ${day(user.joined, "d MMMM yyyy")}.")
     Note("In 30 days: ${user.pictures} pictures, ${user.scans} photo scans")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         InkButton("+ 30 days", { onGive(30) }, Modifier.weight(1f), outlined = true, enabled = enabled)
-        InkButton("+ 1 year", { onGive(365) }, Modifier.weight(1f), outlined = true, enabled = enabled)
+        InkButton("Stop trial", { confirmEnd = true }, Modifier.weight(1f), outlined = true, enabled = enabled && plusUntil != null)
     }
-    if (plusUntil != null) TextButton({ confirmEnd = true }, enabled = enabled) { Text("End Plus", fontSize = 13.sp, color = SColors.Error) }
-    if (confirmEnd) AlertDialog(
-        onDismissRequest = { confirmEnd = false },
-        title = { Text("End Plus now?") },
-        text = { Text("${user.email} goes back to Free at once and loses the days that are left.") },
-        confirmButton = { TextButton({ confirmEnd = false; onGive(0) }) { Text("End Plus", color = SColors.Error) } },
-        dismissButton = { TextButton({ confirmEnd = false }) { Text("Keep it", color = SColors.BrandDark) } },
-    )
+    if (stopped) TextButton({ onStop(false) }, enabled = enabled) { Text("Allow account again", fontSize = 13.sp, color = SColors.BrandDark) }
+    else if (user.role != "admin") TextButton({ confirmStop = true }, enabled = enabled) { Text("Stop account", fontSize = 13.sp, color = SColors.Error) }
+    if (confirmEnd) Confirm("Stop the trial now?", "${user.email} goes back to Free at once and loses the days that are left.", "Stop trial", { confirmEnd = false }) { onGive(0) }
+    if (confirmStop) Confirm("Stop this account?", "${user.email} can no longer use Stencilla. Nothing is deleted, and you can allow the account again.", "Stop account", { confirmStop = false }) { onStop(true) }
 }
+
+@Composable
+private fun Confirm(title: String, text: String, action: String, onClose: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = { TextButton({ onClose(); onConfirm() }) { Text(action, color = SColors.Error) } },
+    dismissButton = { TextButton(onClose) { Text("Cancel", color = SColors.BrandDark) } },
+)
 
 private const val PLUS = "Plus"
 private val KINDS = listOf("picture" to "Pictures", "scan" to "Photo scans", "outfit" to "Suggestions", "tip" to "Tips", "sign_up" to "New accounts")

@@ -536,6 +536,23 @@ def test_only_an_admin_sees_usage_and_gives_plus(client):
     assert client.post("/admin/users/999999/plus", json={"days": 1}, headers=boss).status_code == 404
 
 
+def test_an_admin_stops_an_account_and_lets_it_in_again(client):
+    (creds, me), (_, boss) = _account(client), _account(client)
+    ids = [client.get("/users/me", headers=who).json()["id"] for who in (me, boss)]
+    _sql(client, boss, "UPDATE users SET role = 'admin' WHERE id = :me")
+
+    def stop(user_id, stopped, who=boss):
+        return client.post(f"/admin/users/{user_id}/stopped", json={"stopped": stopped}, headers=who)
+
+    assert stop(ids[1], True, me).status_code == 403 and client.get("/users/me", headers=boss).status_code == 200
+    assert stop(ids[0], True).json()["role"] == "stopped"
+    for reply in (client.get("/users/me", headers=me), client.post("/auth/login", json=creds)):
+        assert reply.status_code == 403 and "stopped" in reply.json()["detail"]
+    assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401  # says nothing to strangers
+    assert stop(ids[0], False).json()["role"] == "user" and client.get("/users/me", headers=me).status_code == 200
+    assert stop(ids[1], True).status_code == 409 and stop(999999, True).status_code == 404
+
+
 @pytest.mark.parametrize("url, thing", [("/planner/events", {"title": "Dinner", "event_date": "2027-01-0{}"}),
                                         ("/stylenotes", {"title": "Note {}", "body": "text"})])
 def test_planner_and_notes_come_in_pages(client, url, thing):

@@ -19,6 +19,7 @@ data class DayUsageDto(val day: String, val used: Map<String, Int>)
 data class AdminUserDto(
     val id: Int,
     val email: String,
+    val role: String = "user", // user, admin or stopped
     val plan: String,
     @SerialName("plus_until") val plusUntil: String? = null,
     val joined: String,
@@ -28,3 +29,6 @@ data class AdminUserDto(
 
 @Serializable
 data class GivePlusDto(val days: Int)
+
+@Serializable
+data class StopAccountDto(val stopped: Boolean)

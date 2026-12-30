@@ -18,11 +18,16 @@ class AdminUsage(BaseModel):
 class AdminUser(BaseModel):
     id: int
     email: str
+    role: str  # user, admin or stopped
     plan: str
     plus_until: datetime | None
     joined: datetime
     pictures: int  # in the last 30 days
     scans: int
+
+
+class StopAccount(BaseModel):
+    stopped: bool
 
 
 class GivePlus(BaseModel):
