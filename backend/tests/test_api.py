@@ -489,15 +489,17 @@ def test_a_newer_kind_of_hash_keeps_every_device_signed_in(client, monkeypatch):
         assert reply.status_code == 200
         return {"Authorization": "Bearer " + reply.json()["access_token"]}
 
-    creds, phone = _account(client)
-    assert stored(phone).startswith("$2b$")
-    old = security._pwd_ctx
+    before = security._pwd_ctx.copy(schemes=["bcrypt", "argon2"])
     with monkeypatch.context() as patch:
-        patch.setattr(security, "_pwd_ctx", old.copy(schemes=["argon2", "bcrypt"]))
-        tablet = login(creds)
-        assert stored(phone) == stored(tablet) and stored(tablet).startswith("$argon2id$v=19$m=19456,t=2,p=1$")
-        assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401
-    laptop = login(creds)  # the version before reads it too, should an update be taken back
+        patch.setattr(security, "_pwd_ctx", before)
+        creds, phone = _account(client)
+    assert stored(phone).startswith("$2b$")
+    tablet = login(creds)
+    assert stored(phone) == stored(tablet) and stored(tablet).startswith("$argon2id$v=19$m=19456,t=2,p=1$")
+    assert client.post("/auth/login", json={**creds, "password": "wrong"}).status_code == 401
+    with monkeypatch.context() as patch:
+        patch.setattr(security, "_pwd_ctx", before)
+        laptop = login(creds)  # the version before reads it too, should an update be taken back
     assert all(client.get("/users/me", headers=device).status_code == 200 for device in (phone, tablet, laptop))
     change = {"current_password": creds["password"], "new_password": "battery-staple"}
     assert client.post("/auth/change-password", json=change, headers=laptop).status_code == 200

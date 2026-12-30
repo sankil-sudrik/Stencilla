@@ -6,9 +6,8 @@ from passlib.context import CryptContext
 from app.core.config import settings
 from app.models.user import User
 
-# The first scheme makes new hashes, the others are only read. Argon2id goes first one update after this one: the version
-# before must be able to read every hash, or going back to it would lock people out.
-_pwd_ctx = CryptContext(schemes=["bcrypt", "argon2"], deprecated="auto",
+# The first scheme makes new hashes; bcrypt is only read, and replaced when the person signs in.
+_pwd_ctx = CryptContext(schemes=["argon2", "bcrypt"], deprecated="auto",
                         argon2__memory_cost=19456, argon2__time_cost=2, argon2__parallelism=1)
 _hashing = threading.Semaphore(4)  # each Argon2id hash takes 19 MB, and the server has 512
 
